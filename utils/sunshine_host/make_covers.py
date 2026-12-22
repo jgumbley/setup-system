@@ -16,6 +16,7 @@ APPS = {
     "philby": ("Philby", "philby-glm · HAL", "#0d1a0d", "#4dcc4d"),
     "camera": ("Camera", "UniFi · live", "#082026", "#39c2d7"),
     "morrowind": ("Morrowind", "GOTY · OpenMW", "#241a0a", "#d9a441"),
+    "eaadwig": ("Eaadwig", "World · OpenMW", "#18251b", "#b4a260"),
     "quake3": ("Quake III Arena", "baseq3 · quake3e", "#260f0f", "#cc3329"),
     "rocknix": ("ROCKNIX", "AMD64 · EmulationStation", "#1a1026", "#8a5fd6"),
     "steam": ("Steam", "Big Picture · Library", "#171a21", "#66c0f4"),

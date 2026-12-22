@@ -90,6 +90,49 @@
   become: true
   when: ansible_facts['hostname'] in ['holly', 'rocks']
 
+- name: Import original Morrowind engine settings without changing content order
+  ansible.builtin.command:
+    argv:
+      - "{{ openmw_runtime_current }}/bin/openmw-iniimporter"
+      - --ini
+      - "{{ openmw_morrowind_data_dir }}/Morrowind.ini"
+      - --cfg
+      - /dev/null
+      - --output
+      - /dev/stdout
+      - --no-archives
+      - --encoding
+      - win1252
+  register: openmw_ini_settings
+  changed_when: false
+  failed_when: >-
+    openmw_ini_settings.rc != 0 or
+    'ERROR:' in openmw_ini_settings.stdout or
+    'ERROR:' in openmw_ini_settings.stderr
+  when: ansible_facts['hostname'] in ['holly', 'rocks']
+
+- name: Require complete weather settings for OpenMW 0.52
+  ansible.builtin.assert:
+    that:
+      - weather_values | length == 1
+      - (weather_values | first | split(',') | last | float) > 0
+      - (weather_values | first | split(',') | last | float) <= 1
+    fail_msg: "Missing or invalid Morrowind.ini cloud coverage for {{ item }}"
+  vars:
+    weather_values: "{{ openmw_ini_settings.stdout_lines | select('match', '^fallback=Weather_' + item + '_Clouds_Maximum_Percent,') | list }}"
+  loop:
+    - Clear
+    - Cloudy
+    - Foggy
+    - Overcast
+    - Rain
+    - Thunderstorm
+    - Ashstorm
+    - Blight
+    - Snow
+    - Blizzard
+  when: ansible_facts['hostname'] in ['holly', 'rocks']
+
 - name: Remove distro OpenMW packages from Rocks
   ansible.builtin.apt:
     name:
@@ -216,6 +259,119 @@
       dest: settings.cfg
   become: true
   when: ansible_facts['hostname'] == 'holly'
+
+- name: Require Morrowind to be stopped before updating its graphics profile
+  ansible.builtin.command: pgrep -x openmw
+  register: openmw_running
+  changed_when: false
+  failed_when: openmw_running.rc != 1
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Manage original engine settings in the existing native profile
+  ansible.builtin.blockinfile:
+    path: "{{ openmw_morrowind_native_config_dir }}/openmw.cfg"
+    marker: "# {mark} setup-system Morrowind engine settings"
+    block: "{{ openmw_ini_settings.stdout_lines | select('match', '^fallback=') | join('\n') }}"
+    owner: "{{ openmw_service_user }}"
+    group: "{{ openmw_service_group }}"
+    mode: "0640"
+  become: true
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Create the versioned Morrowind shader directory
+  ansible.builtin.file:
+    path: "{{ openmw_graphics.install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Download the pinned MOMW post-processing pack
+  ansible.builtin.get_url:
+    url: "{{ openmw_graphics.url }}"
+    dest: "{{ openmw_graphics_archive }}"
+    checksum: "sha256:{{ openmw_graphics.sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Install the Morrowind shaders alongside the immutable engine
+  ansible.builtin.unarchive:
+    src: "{{ openmw_graphics_archive }}"
+    dest: "{{ openmw_graphics.install_dir }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "u=rwX,go=rX"
+  become: true
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Check the shader pack payload before enabling it
+  ansible.builtin.stat:
+    path: "{{ openmw_graphics.install_dir }}/{{ item }}"
+  loop: "{{ openmw_graphics.required_files }}"
+  register: openmw_shader_files
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Require all enabled post-processing shaders
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+    fail_msg: "Missing shader payload: {{ item.item }}"
+  loop: "{{ openmw_shader_files.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Add shader data paths to the native OpenMW profile
+  ansible.builtin.blockinfile:
+    path: "{{ openmw_morrowind_native_config_dir }}/openmw.cfg"
+    marker: "# {mark} setup-system OpenMW shaders"
+    block: |
+      {% for directory in openmw_graphics.data_directories %}
+      data="{{ openmw_graphics.install_dir }}/{{ directory }}"
+      {% endfor %}
+    owner: "{{ openmw_service_user }}"
+    group: "{{ openmw_service_group }}"
+    mode: "0640"
+  become: true
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Check for existing shader parameters
+  ansible.builtin.stat:
+    path: "{{ openmw_morrowind_native_config_dir }}/shaders.yaml"
+  register: openmw_shader_parameters
+  become: true
+  when: ansible_facts['hostname'] == 'holly'
+
+- name: Read existing shader parameters
+  ansible.builtin.slurp:
+    src: "{{ openmw_morrowind_native_config_dir }}/shaders.yaml"
+  register: openmw_shader_parameters_content
+  become: true
+  when:
+    - ansible_facts['hostname'] == 'holly'
+    - openmw_shader_parameters.stat.exists
+
+- name: Seed the publisher's tuned shader parameters when none are configured
+  ansible.builtin.copy:
+    src: "{{ openmw_graphics.install_dir }}/00 RecommendedConfig/shaders.yaml"
+    dest: "{{ openmw_morrowind_native_config_dir }}/shaders.yaml"
+    remote_src: true
+    owner: "{{ openmw_service_user }}"
+    group: "{{ openmw_service_group }}"
+    mode: "0640"
+  become: true
+  when:
+    - ansible_facts['hostname'] == 'holly'
+    - >-
+      not openmw_shader_parameters.stat.exists or
+      not (openmw_shader_parameters_content.content | b64decode | from_yaml).config
 
 - name: Remove the previous native OpenMW video seed
   ansible.builtin.replace:

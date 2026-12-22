@@ -52,7 +52,7 @@ The configuration is managed by Ansible playbooks and roles.
 *   `nas-mount`: Mounts the network-attached storage.
 *   `sway-desktop`: Sets up the Sway tiling window manager and related tools for a graphical Linux environment.
 *   `sunshine-host`: Fully configures Holly's native Sunshine package, input and seat permissions, headless Sway session, session-managed game launchers, application list, persistent state directory, and boot-time systemd services. Versioned game runtimes live under `/opt/games`, mutable state remains local, and validated content is externally managed on Iceburg.
-*   `openmw`: Builds and selects the pinned OpenMW 0.51.0 runtime on Rocks and Holly. Rocks receives local launcher/content-editor integration and Holly keeps its separate Sunshine-managed game profile.
+*   `openmw`: Builds and selects the pinned OpenMW 0.52.0 RC1 runtime on Rocks and Holly. This release candidate adds clustered lighting, higher precision post-processing normals, and water rendering fixes. Rocks receives local launcher/content-editor integration and Holly keeps its separate Sunshine-managed game profile.
 *   `comfyui`: Installs Holly's pinned native ROCm/ComfyUI environment and persistent image-generation service. Model downloads to `/opt/models` are managed through `utils/comfyui` and called by Ansible. See [the ComfyUI utility guide](utils/comfyui/README.md) for model updates, SSH access, API workflows and benchmarks.
 *   `holly-btop`: Installs Ubuntu's GPU-enabled btop together with the ROCm SMI runtime and development symlink it needs to detect Holly's Radeon RX 7900 XTX. Keeping both btop and ROCm SMI package-managed avoids source and distro builds replacing each other during updates. Creates an unprivileged `btop` SSH account using a copy of `system`'s authorized public keys, refreshed by `make setup`. Connect with `ssh -t btop@holly` to enter btop directly; quitting ends the SSH session. The account requires public-key authentication, forces all SSH commands into btop, and disables forwarding and SSH user startup scripts. It provides no administrative process-control privileges, remote shell, or file-transfer access.
 *   `godot`: Installs the Godot Engine editor binary from https://godotengine.org/download (no extra runtime dependencies; bring your own editor/IDE).
@@ -96,6 +96,9 @@ Live pairing state remains private under `/var/lib/sunshine-host`; setup creates
 that directory but never imports or overwrites its pairing files. Setup creates
 and applies a private web-manager credential there once, and the Sunshine host
 utility consumes it so PIN pairing needs no operator-managed password.
+The Sunshine service permits thread priorities down to nice -15, matching its
+streaming thread requests, which previously produced `setpriority` permission
+errors on Holly.
 Controller button preflight for controller-driven launchers is controlled by
 `sunshine_host_controller_preflight_enabled` and is disabled by default. When
 enabled, it waits for a readable Sunshine virtual input device before starting
@@ -116,6 +119,26 @@ make -C utils/game_runtimes status-rocknix
 make -C utils/game_runtimes build-rocknix
 make -C utils/game_runtimes verify-rocknix
 ```
+
+Holly's Moonlight `morrowind` entry uses pinned
+[OpenMW 0.52.0 RC1](https://gitlab.com/OpenMW/openmw/-/tags/openmw-52-rc1)
+with [MOMW Post Processing Pack 1.18](https://modding-openmw.gitlab.io/momw-post-processing-pack/).
+The graphics profile enables clustered per-pixel lighting, ambient occlusion,
+volumetric clouds and mist, sun shafts, bloom, HDR tone mapping and underwater
+effects. It retains 8x MSAA, 16x anisotropic filtering, distant terrain,
+4K shadow maps and reflective water at 1080p/60. Depth of field is disabled.
+
+Stop Morrowind before applying setup; the updated profile takes effect on the
+next Moonlight launch. Setup manages the graphics settings and shader load
+order, while the publisher's `shaders.yaml` parameters are seeded only when
+absent or empty so subsequent F2 adjustments survive setup. The original
+Morrowind.ini supplies engine and weather settings required by 0.52, without
+changing the curated plugin order. Holly uses a 32-cell preload cache and
+three preload workers after its November 9/10 logs exhausted the default
+20-cell cache. Controls, saves and the
+existing game content remain in their current locations. Shader assets are
+checksum-pinned under `/opt/games/openmw-shaders`; the launcher fails if an
+enabled shader is missing.
 
 Quake3e and ROCKNIX are installed as immutable versioned trees under
 `/opt/games`. ROCKNIX runs its pinned AMD64 rootfs through Docker and mounts the
@@ -153,3 +176,22 @@ make -C utils/quest_client mtp-enable
 The Quest utility consumes the APK root from the Ansible-managed
 `/etc/setup-system/hal-locations.mk` file rather than defining another
 workspace path.
+
+
+## Eaadwig world promotion
+
+The world repository's `make deploy DEPLOY_SHA256=<approved-sha256>` uploads
+the tested package into `/opt/games/eaadwig/`, verifies its archive and file
+checksums, installs `<sha256>/` and atomically selects `current`. Deployment
+and game launches share the existing Sunshine game-session lock.
+
+The Sunshine role creates the deployment-user-writable destination and adds
+the `eaadwig` application. Its wrapper reuses the packaged launcher's content
+order and arrival logic, starts in Scriptorium, and keeps the world's disabled
+audio. Saves/configuration live under `/var/lib/sunshine-host/games/eaadwig`;
+logs/cache live under `/var/cache/sunshine-host/games/eaadwig`. Mutable settings
+are seeded only when absent. Neither setup nor deployment imports legacy saves.
+
+Apply through `make setup` on Holly. Verify an installed release with
+`make -C utils/sunshine_host eaadwig-verify` and inspect its session with
+`make -C utils/sunshine_host eaadwig-log`.

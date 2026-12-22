@@ -50,6 +50,7 @@ covers: preflight
 
 check: preflight
 	bash -n wait-runtime-sockets.sh
+	bash -n ../../roles/sunshine-host/templates/quest-camera-app.sh.j2
 	bash -n ../../roles/sunshine-host/templates/game-session.sh.j2
 	bash -n ../../roles/sunshine-host/templates/run-morrowind-openmw.sh.j2
 	bash -n ../../roles/sunshine-host/templates/run-quake3.sh.j2
@@ -123,15 +124,15 @@ check: preflight
 	@grep -Fq 'sunshine_host_game_runtimes_utility_dir: "{{ playbook_dir }}/utils/game_runtimes"' ../../roles/sunshine-host/defaults/main.yml
 	@grep -Fq 'src: "{{ sunshine_host_game_runtimes_utility_dir }}/autoexec.cfg"' ../../roles/sunshine-host/tasks/main.yml
 	@grep -Fq 'dest: "{{ sunshine_host_quake3_home_dir }}/{{ sunshine_host_quake3_basegame }}/autoexec.cfg"' ../../roles/sunshine-host/tasks/main.yml
-	@! grep -Fq 'eaadwig' ../../roles/sunshine-host/templates/apps.json.j2
-	@test ! -e ../../roles/sunshine-host/templates/run-eaadwig-openmw.sh.j2
+	@grep -Fq 'eaadwig' ../../roles/sunshine-host/templates/apps.json.j2
+	bash -n ../../roles/sunshine-host/templates/run-eaadwig-openmw.sh.j2
 	@grep -Fq 'for_window [class="^steam_app_[0-9]+$$"] fullscreen enable' ../../roles/sunshine-host/templates/sway.conf.j2
 	@grep -Fq 'GRUB_CMDLINE_LINUX_DEFAULT="quiet amdgpu.runpm=0"' ../../roles/sunshine-host/tasks/main.yml
 	@grep -Fq 'ansible.builtin.command: plymouth --ping' ../../roles/sunshine-host/tasks/main.yml
 	@grep -Fq 'sunshine_host_plymouth_ping.rc == 0' ../../roles/sunshine-host/tasks/main.yml
 	@grep -Fq 'ansible.builtin.command: plymouth quit' ../../roles/sunshine-host/tasks/main.yml
 	@! grep -Fq 'GRUB_CMDLINE_LINUX_DEFAULT' ../../roles/hal_hardware/tasks/main.yml
-	@for name in philby camera morrowind quake3 rocknix steam; do \
+	@for name in philby camera morrowind eaadwig quake3 rocknix steam; do \
 		test -f "$(COVERS_DIR)/$$name.png" || { echo "Missing cover: $(COVERS_DIR)/$$name.png" >&2; exit 1; }; \
 	done
 	@git diff --check -- ../../roles/sunshine-host/defaults/main.yml ../../roles/sunshine-host/tasks/main.yml Makefile
@@ -215,7 +216,7 @@ verify: preflight
 	@test -s "$(STATE_DIR)/games/rocknix/joypads/sunshine-retroarch.cfg"
 	@test "$$(stat -c '%U:%G:%a' "$(STATE_DIR)/games/rocknix/joypads/sunshine-retroarch.cfg")" = system:system:600
 	@! grep -Eq 'openmw-portmaster|Morrowind\.sh' /usr/lib/sunshine-host/bin/run-rocknix.sh
-	@python3 -c 'import json; data = json.load(open("$(CONFIG_DIR)/apps.json", encoding="utf-8")); assert [app["name"] for app in data["apps"]] == ["philby", "camera", "morrowind", "quake3", "rocknix", "steam"]'
+	@python3 -c 'import json; data = json.load(open("$(CONFIG_DIR)/apps.json", encoding="utf-8")); assert [app["name"] for app in data["apps"]] == ["philby", "camera", "morrowind", "eaadwig", "quake3", "rocknix", "steam"]'
 	@for launcher in /usr/lib/sunshine-host/bin/*.sh; do bash -n "$$launcher"; done
 	@ss -ltn | awk '$$4 ~ /:47990$$/ { found = 1 } END { exit !found }'
 	@! grep -R -F '/home/system/wip/platform/sunshine-host' "$(CONFIG_DIR)" /usr/lib/sunshine-host
@@ -261,3 +262,26 @@ reboot-apply: preflight
 		echo "Holly's amdgpu.runpm=0 boot setting is not installed; run make setup first." >&2; exit 1; \
 	}
 	sudo systemctl reboot
+
+.PHONY: eaadwig-log eaadwig-verify
+eaadwig-log: preflight
+	@tail -n 240 /var/cache/sunshine-host/games/eaadwig/session.log
+
+eaadwig-verify: preflight
+	@test -w /opt/games/eaadwig
+	@test -x /usr/lib/sunshine-host/bin/run-eaadwig-openmw.sh
+	@test -w /var/lib/sunshine-host/games/eaadwig
+	@test -w /var/cache/sunshine-host/games/eaadwig
+	@python3 -c 'import json; from pathlib import Path; import re; p=Path("/opt/games/eaadwig/current").resolve(strict=True); assert p.parent==Path("/opt/games/eaadwig") and re.fullmatch("[0-9a-f]{64}",p.name); assert (p/"MANIFEST.json").is_file(); apps=json.loads(Path("/etc/sunshine-host/apps.json").read_text()); assert any(a["name"]=="eaadwig" for a in apps["apps"])'
+	@echo "Eaadwig release and Sunshine launch contract verified."
+
+.PHONY: camera-configure
+camera-configure: preflight
+	@test -n "$(INPUT)" && test -f "$(INPUT)"
+	bash -n "$(INPUT)"
+	install -m 0600 "$(INPUT)" "$(STATE_DIR)/camera.env"
+
+.PHONY: camera-install
+camera-install: export INPUT := $(INPUT)
+camera-install: preflight
+	@python3 -B -c 'import fcntl, os, subprocess; lock = open("$(RUNTIME_DIR)/game-session.lock"); fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB); commands = [["$(MAKE)", "camera-configure", "INPUT=" + os.environ["INPUT"]], ["$(MAKE)", "-C", "../..", "check"], ["$(MAKE)", "-C", "../..", "test_role-apply", "role=sunshine-host"], ["$(MAKE)", "verify"]]; [subprocess.run(command, check=True) for command in commands]'

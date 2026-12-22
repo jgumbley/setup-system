@@ -3,7 +3,7 @@
   tags: comfyui
   block:
     - name: Require Holly's supported native platform
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint, comfyui-mesh]
       ansible.builtin.assert:
         that:
           - ansible_facts['hostname'] == 'holly'
@@ -14,7 +14,7 @@
         fail_msg: This pinned native ComfyUI deployment is for Holly on Ubuntu 26.04 and kernel 7.0.
 
     - name: Load the versioned runtime and model manifests
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint, comfyui-mesh]
       ansible.builtin.set_fact:
         comfyui_runtime: "{{ lookup('file', role_path + '/files/runtime.json') | from_json }}"
         comfyui_models: "{{ lookup('file', comfyui_utility_dir + '/models.json') | from_json }}"
@@ -113,7 +113,7 @@
         - /etc/comfyui
 
     - name: Create writable local model and ComfyUI state directories
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint]
       ansible.builtin.file:
         path: "{{ item }}"
         state: directory
@@ -122,6 +122,7 @@
         mode: '0755'
       loop:
         - "{{ comfyui_models.root }}"
+        - "{{ comfyui_models.root }}/checkpoints"
         - "{{ comfyui_models.root }}/diffusion_models"
         - "{{ comfyui_models.root }}/text_encoders"
         - "{{ comfyui_models.root }}/vae"
@@ -151,6 +152,36 @@
       environment:
         UV_PYTHON_INSTALL_DIR: "{{ comfyui_root }}/python"
         UV_CACHE_DIR: "{{ comfyui_cache_dir }}/uv"
+
+    - name: Require an idle service before mesh source changes
+      tags: comfyui-mesh
+      block:
+        - name: Check whether ComfyUI is running before changing its mesh code
+          ansible.builtin.command: systemctl is-active comfyui.service
+          register: comfyui_before_mesh
+          changed_when: false
+          failed_when: comfyui_before_mesh.rc not in [0, 3, 4]
+
+        - name: Read the queue before changing the mesh code
+          ansible.builtin.uri:
+            url: "http://{{ comfyui_listen }}:{{ comfyui_port }}/queue"
+            return_content: true
+          register: comfyui_mesh_queue
+          when: comfyui_before_mesh.rc == 0
+
+        - name: Refuse to change mesh code during queued or running work
+          ansible.builtin.assert:
+            that:
+              - comfyui_mesh_queue.json.queue_running | length == 0
+              - comfyui_mesh_queue.json.queue_pending | length == 0
+          when: comfyui_before_mesh.rc == 0
+
+    - name: Restore only the managed mesh correction before checking out upstream
+      ansible.builtin.command:
+        argv: [make, -C, "{{ comfyui_utility_dir }}", mesh-restore]
+      register: comfyui_mesh_restore
+      changed_when: "'changed=true' in comfyui_mesh_restore.stdout"
+      notify: Restart ComfyUI
 
     - name: Install the pinned upstream ComfyUI source
       ansible.builtin.git:
@@ -255,6 +286,7 @@
         - comfyui_selected_vae.stat.checksum == '868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3'
 
     - name: Download and verify models through the shared Make utility
+      tags: comfyui-models
       ansible.builtin.command:
         argv: [make, --no-print-directory, -C, "{{ comfyui_utility_dir }}", models]
       become_user: "{{ comfyui_service_user }}"
@@ -263,7 +295,7 @@
       notify: Restart ComfyUI
 
     - name: Configure the shared local model directories
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint]
       ansible.builtin.copy:
         dest: /etc/comfyui/extra_model_paths.yaml
         mode: '0644'
@@ -271,6 +303,7 @@
           holly:
             base_path: {{ comfyui_models.root }}
             is_default: true
+            checkpoints: checkpoints/
             diffusion_models: diffusion_models/
             text_encoders: text_encoders/
             vae: vae/
@@ -278,7 +311,7 @@
       notify: Restart ComfyUI
 
     - name: Publish the model inventory and API workflows
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint]
       ansible.builtin.copy:
         src: "{{ comfyui_utility_dir }}/{{ item }}"
         dest: "/etc/comfyui/{{ item | basename }}"
@@ -287,6 +320,71 @@
         - models.json
         - workflows/text-to-image-api.json
         - workflows/reference-edit-api.json
+        - workflows/z-image-api.json
+
+    - name: Install Hunyuan UV and PBR texture support
+      tags: comfyui-paint
+      block:
+        - name: Install native mesh library prerequisites
+          ansible.builtin.apt:
+            name: [build-essential, libopengl0, libegl1, libgl1, libglib2.0-0t64]
+            state: present
+            cache_valid_time: 3600
+
+        - name: Create the pinned paint model directory
+          ansible.builtin.file:
+            path: /opt/models/hunyuan-paint
+            state: directory
+            owner: "{{ comfyui_service_user }}"
+            group: "{{ comfyui_service_group }}"
+            mode: '0755'
+
+        - name: Download and verify the pinned paint and DINO weights
+          ansible.builtin.command:
+            argv: [make, -C, "{{ comfyui_utility_dir }}", paint-models]
+          become_user: "{{ comfyui_service_user }}"
+          register: comfyui_paint_download
+          changed_when: "'Installed ' in comfyui_paint_download.stdout"
+
+        - name: Inspect service activity before updating Python extensions
+          ansible.builtin.command: systemctl is-active comfyui.service
+          register: comfyui_before_paint
+          changed_when: false
+          failed_when: comfyui_before_paint.rc not in [0, 3]
+
+        - name: Inspect generation queue before the installation restart
+          ansible.builtin.uri:
+            url: "http://{{ comfyui_listen }}:{{ comfyui_port }}/queue"
+            return_content: true
+          register: comfyui_paint_queue
+          when: comfyui_before_paint.rc == 0
+
+        - name: Require an idle generation queue
+          ansible.builtin.assert:
+            that:
+              - comfyui_paint_queue.json.queue_running | length == 0
+              - comfyui_paint_queue.json.queue_pending | length == 0
+            fail_msg: ComfyUI has active work; finish it before applying texture support.
+          when: comfyui_before_paint.rc == 0
+
+        - name: Stop the idle service while installing native extensions
+          ansible.builtin.systemd_service:
+            name: comfyui.service
+            state: stopped
+          when: comfyui_before_paint.rc == 0
+
+        - name: Install the locked paint dependencies and AMD native extensions
+          ansible.builtin.command:
+            argv: [make, -C, "{{ comfyui_utility_dir }}", paint-install, "UV={{ comfyui_uv }}", "UV_CACHE_DIR={{ comfyui_cache_dir }}/uv"]
+          notify: Restart ComfyUI
+
+        - name: Verify UV generation, AMD rasterization and texture imports
+          ansible.builtin.command:
+            argv: [make, -C, "{{ comfyui_utility_dir }}", paint-validate]
+          become_user: "{{ comfyui_service_user }}"
+          environment:
+            HIP_VISIBLE_DEVICES: '0'
+          changed_when: false
 
     - name: Install the GPU verification script
       ansible.builtin.copy:
@@ -302,7 +400,23 @@
         XDG_CACHE_HOME: "{{ comfyui_cache_dir }}"
       changed_when: false
 
+    - name: Apply and validate the managed surface-net correction
+      tags: comfyui-mesh
+      block:
+        - name: Correct surface-net face eligibility
+          ansible.builtin.command:
+            argv: [make, -C, "{{ comfyui_utility_dir }}", mesh-patch]
+          register: comfyui_mesh_patch
+          changed_when: "'changed=true' in comfyui_mesh_patch.stdout"
+          notify: Restart ComfyUI
+
+        - name: Validate the installed correction on analytic shapes
+          ansible.builtin.command:
+            argv: [make, -C, "{{ comfyui_utility_dir }}", mesh-check]
+          changed_when: false
+
     - name: Install the native persistent service
+      tags: comfyui-paint
       ansible.builtin.template:
         src: comfyui.service.j2
         dest: /etc/systemd/system/comfyui.service
@@ -310,11 +424,11 @@
       notify: Restart ComfyUI
 
     - name: Apply service configuration changes
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint, comfyui-mesh]
       ansible.builtin.meta: flush_handlers
 
     - name: Enable and start ComfyUI at boot
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint, comfyui-mesh]
       ansible.builtin.systemd_service:
         name: comfyui.service
         daemon_reload: true
@@ -322,7 +436,7 @@
         state: started
 
     - name: Wait for the standard ComfyUI API
-      tags: comfyui-model-paths
+      tags: [comfyui-model-paths, comfyui-models, comfyui-paint, comfyui-mesh]
       ansible.builtin.uri:
         url: "http://{{ comfyui_listen }}:{{ comfyui_port }}/system_stats"
         status_code: 200

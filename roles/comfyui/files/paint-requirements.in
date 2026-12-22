@@ -1,0 +1,19 @@
+--extra-index-url https://repo.amd.com/rocm/whl-multi-arch/
+-c requirements.lock
+accelerate
+configargparse
+diffusers
+fast-simplification
+meshlib
+ninja
+omegaconf
+opencv-python-headless
+pybind11
+pygltflib
+pymeshlab
+pytorch-lightning
+scikit-image
+timm
+trimesh
+xatlas
+wheel

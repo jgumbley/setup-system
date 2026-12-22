@@ -948,12 +948,22 @@ def validate_openmw_payload(root: Path, description: str) -> None:
         ("openmw", "OpenMW binary"),
         ("openmw-launcher", "OpenMW launcher"),
         ("openmw-cs", "OpenMW content editor"),
+        ("openmw-iniimporter", "OpenMW original settings importer"),
     ):
         validate_elf(root / "bin" / name, binary_description)
     for name in ("org.openmw.launcher.desktop", "org.openmw.cs.desktop"):
         safe_regular_file(root / "share" / "applications" / name, f"{description} desktop entry {name}")
     for name in ("openmw.png", "openmw-cs.png"):
         safe_regular_file(root / "share" / "pixmaps" / name, f"{description} desktop icon {name}")
+    for name in ("defaults.bin", "openmw.cfg"):
+        safe_regular_file(root / "etc" / "openmw" / name, f"{description} global configuration {name}")
+    resources = root / "share" / "games" / "openmw" / "resources"
+    for name in ("vfs", "vfs-mw"):
+        safe_directory(resources / name, f"{description} virtual filesystem {name}")
+    safe_regular_file(
+        resources / "shaders" / "core" / "lighting" / "cluster.comp",
+        f"{description} clustered lighting shader",
+    )
 
 
 def validate_openmw_install(manifest: dict) -> None:
@@ -989,10 +999,7 @@ def build_openmw(manifest: dict) -> None:
                 str(source),
                 "-B",
                 str(build_dir),
-                "-G",
-                "Ninja",
-                "-DCMAKE_BUILD_TYPE=Release",
-                f"-DCMAKE_INSTALL_PREFIX={final}",
+                *shlex.split(spec["build_flags"]),
             ]
         )
         run(["cmake", "--build", str(build_dir), "--parallel"])
@@ -1725,9 +1732,9 @@ def self_test(manifest: dict) -> None:
             fail(f"runtime marker contract incomplete for {runtime}")
     pins = {
         "openmw": (
-            "0.51.0",
-            "7a65e63a5687ff0d51f319ebd529a9e93770fed3cc5408201de4588d1140f144",
-            "f4bec41444214a7903bebd178389ca22ca13f646",
+            "0.52.0-rc1-setup-system-1",
+            "65a4900f4c963982ed938b8305249328ae646a9332edee70786db15d4bdf5235",
+            "4ff261bf7c0d42a6cc06dd1ebc5d451802cff055",
         ),
         "quake3e": (
             "2025-10-14-setup-system-1",
@@ -1744,6 +1751,18 @@ def self_test(manifest: dict) -> None:
         spec = manifest["runtimes"][runtime]
         if (spec["version"], spec["sha256"], spec["revision"]) != (version, digest, revision):
             fail(f"approved pin differs for {runtime}")
+    openmw = manifest["runtimes"]["openmw"]
+    openmw_prefix = f"/opt/games/openmw/{openmw['version']}"
+    expected_openmw_flags = [
+        "-GNinja",
+        "-DCMAKE_BUILD_TYPE=Release",
+        f"-DCMAKE_INSTALL_PREFIX={openmw_prefix}",
+        "-DCMAKE_INSTALL_DATADIR=share/games",
+        f"-DGLOBAL_CONFIG_PATH={openmw_prefix}/etc/openmw",
+        f"-DGLOBAL_DATA_PATH={openmw_prefix}/share/games/openmw",
+    ]
+    if shlex.split(openmw["build_flags"]) != expected_openmw_flags:
+        fail("OpenMW build flags must preserve the versioned configuration and resource layout")
     quake_runtime = manifest["runtimes"]["quake3e"]
     if quake_runtime["url"] != "https://github.com/ec-/Quake3e/archive/refs/tags/2025-10-14.tar.gz":
         fail("Quake3e approved source URL differs")

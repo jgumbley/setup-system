@@ -15,13 +15,13 @@
   },
   "runtimes": {
     "openmw": {
-      "version": "0.51.0",
-      "revision": "f4bec41444214a7903bebd178389ca22ca13f646",
-      "url": "https://gitlab.com/OpenMW/openmw/-/archive/openmw-0.51.0/openmw-openmw-0.51.0.tar.gz",
-      "sha256": "7a65e63a5687ff0d51f319ebd529a9e93770fed3cc5408201de4588d1140f144",
-      "archive": "openmw-openmw-0.51.0.tar.gz",
-      "archive_root": "openmw-openmw-0.51.0",
-      "build_flags": "-GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/games/openmw/0.51.0"
+      "version": "0.52.0-rc1-setup-system-1",
+      "revision": "4ff261bf7c0d42a6cc06dd1ebc5d451802cff055",
+      "url": "https://gitlab.com/OpenMW/openmw/-/archive/openmw-52-rc1/openmw-openmw-52-rc1.tar.gz",
+      "sha256": "65a4900f4c963982ed938b8305249328ae646a9332edee70786db15d4bdf5235",
+      "archive": "openmw-openmw-52-rc1.tar.gz",
+      "archive_root": "openmw-openmw-52-rc1",
+      "build_flags": "-GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/games/openmw/0.52.0-rc1-setup-system-1 -DCMAKE_INSTALL_DATADIR=share/games -DGLOBAL_CONFIG_PATH=/opt/games/openmw/0.52.0-rc1-setup-system-1/etc/openmw -DGLOBAL_DATA_PATH=/opt/games/openmw/0.52.0-rc1-setup-system-1/share/games/openmw"
     },
     "quake3e": {
       "version": "2025-10-14-setup-system-1",
@@ -45,6 +45,26 @@
       "build_flags": "unsquashfs -no-progress -d rootfs target/SYSTEM",
       "system_md5": "aa403c9beaedd7ce51d891a799eb9cf6"
     }
+  },
+  "openmw_graphics": {
+    "version": "1.18",
+    "install_dir": "/opt/games/openmw-shaders/1.18",
+    "url": "https://gitlab.com/api/v4/projects/48843731/packages/generic/momw-post-processing-pack/1.18/momw-post-processing-pack.zip",
+    "sha256": "9ab64399fdd03049675770a5d3b233090158633674c86df7a95f717d63ecae74",
+    "data_directories": [
+      "01 XE-Shaders",
+      "02 OMWFX-Shaders",
+      "03 ZesterersVolumetricClouds",
+      "04 WareyaOpenMWShaders"
+    ],
+    "required_files": [
+      "01 XE-Shaders/Shaders/underwater_interior_effects.omwfx",
+      "01 XE-Shaders/Shaders/underwater_effects.omwfx",
+      "02 OMWFX-Shaders/shaders/ssao_hq.omwfx",
+      "03 ZesterersVolumetricClouds/shaders/clouds.omwfx",
+      "02 OMWFX-Shaders/shaders/godrays.omwfx",
+      "02 OMWFX-Shaders/shaders/hdr.omwfx"
+    ]
   },
   "content": {
     "rocknix": {

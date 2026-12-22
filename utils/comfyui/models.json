@@ -2,6 +2,12 @@
   "root": "/opt/models",
   "models": [
     {
+      "path": "checkpoints/hunyuan_3d_v2.1.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1/resolve/d28dcff0eb85a3740955e24cb1d53def66591278/hunyuan_3d_v2.1.safetensors",
+      "sha256": "5f21e98a6cb99b13b5e224abaee33929570fff7af2b6a0060001559a04ba9d72",
+      "size": 7365943290
+    },
+    {
       "path": "diffusion_models/ernie-image.safetensors",
       "url": "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/7ef6a1f4a6332c9eb1cd7eabb6df87259470c06c/diffusion_models/ernie-image.safetensors",
       "sha256": "94a35abaa0899cccc34d2e37310abf74a0a714256526117bba782c7eb4eb91c7",
@@ -18,6 +24,18 @@
       "url": "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/7ef6a1f4a6332c9eb1cd7eabb6df87259470c06c/vae/flux2-vae.safetensors",
       "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5",
       "size": 336213556
+    },
+    {
+      "path": "diffusion_models/z_image_bf16.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Z-Image/resolve/94d47a468ec820d29a5dc09d4642539d76d49542/split_files/diffusion_models/z_image_bf16.safetensors",
+      "sha256": "996a67d3ff666946b1c25cbc16d1b1918b6cc0ac166309e23fe3b3d830263dee",
+      "size": 12309866400
+    },
+    {
+      "path": "vae/ae.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Z-Image/resolve/94d47a468ec820d29a5dc09d4642539d76d49542/split_files/vae/ae.safetensors",
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+      "size": 335304388
     }
   ]
 }

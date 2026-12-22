@@ -8,6 +8,8 @@ openmw_runtime_root: /opt/games/openmw
 openmw_runtime_current: "{{ openmw_runtime_root }}/current"
 openmw_resources_dir: "{{ openmw_runtime_current }}/share/games/openmw/resources"
 openmw_game_runtimes_utility_dir: "{{ playbook_dir }}/utils/game_runtimes"
+openmw_graphics: "{{ (lookup('file', openmw_game_runtimes_utility_dir + '/manifest.json') | from_json).openmw_graphics }}"
+openmw_graphics_archive: "/var/cache/setup-system/game-runtimes/momw-post-processing-pack-{{ openmw_graphics.version }}.zip"
 
 openmw_rocks_config_dir: /home/system/.config/openmw
 openmw_rocks_data_local_dir: /home/system/.local/share/openmw/data
@@ -54,6 +56,11 @@ openmw_morrowind_native_graphics_settings: |
   [Camera]
   viewing distance = 32768
 
+  [Cells]
+  # Holly's Nov 9/10 logs exhausted the default 20-cell preloader cache.
+  preload cell cache max = 32
+  preload num threads = 3
+
   [Terrain]
   distant terrain = true
   object paging = true
@@ -61,8 +68,22 @@ openmw_morrowind_native_graphics_settings: |
   composite map resolution = 1024
 
   [Shaders]
-  lighting method = shaders
-  max lights = 32
+  clustered lighting = true
+  force per pixel lighting = true
+  clamp lighting = false
+  apply lighting to environment maps = true
+  antialias alpha test = true
+  soft particles = true
+  weather particle occlusion = true
+
+  [Fog]
+  radial fog = true
+  sky blending = true
+
+  [Post Processing]
+  enabled = true
+  chain = ssao_hq,underwater_interior_effects,underwater_effects,clouds,godrays,bloomlinear,hdr
+  transparent postpass = true
 
   [Shadows]
   enable shadows = true

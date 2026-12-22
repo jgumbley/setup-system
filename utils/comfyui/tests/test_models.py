@@ -9,6 +9,26 @@ import models
 
 
 class ModelTests(unittest.TestCase):
+    def test_pinned_checkpoint_is_managed_without_expanding_clean_scope(self):
+        _, entries = models.entries("models.json")
+        checkpoint = next(item for path, item in entries if path.parent.name == "checkpoints")
+        self.assertEqual(checkpoint["path"], "checkpoints/hunyuan_3d_v2.1.safetensors")
+        self.assertEqual(checkpoint["size"], 7365943290)
+        self.assertEqual(len(entries), 6)
+        with patch.object(Path, "read_text", return_value=self.manifest(path="loras/keep.safetensors")):
+            with self.assertRaises(ValueError):
+                models.entries("manifest.json")
+
+    def test_z_image_weights_are_pinned_to_an_immutable_revision(self):
+        _, entries = models.entries("models.json")
+        paths = {path.relative_to("/opt/models").as_posix(): item for path, item in entries}
+        diffusion = paths["diffusion_models/z_image_bf16.safetensors"]
+        self.assertEqual(diffusion["size"], 12309866400)
+        self.assertIn("/resolve/94d47a468ec820d29a5dc09d4642539d76d49542/", diffusion["url"])
+        vae = paths["vae/ae.safetensors"]
+        self.assertEqual(vae["size"], 335304388)
+        self.assertIn("/resolve/94d47a468ec820d29a5dc09d4642539d76d49542/", vae["url"])
+
     def manifest(self, root="/opt/models", path="vae/example.safetensors"):
         return json.dumps({"root": root, "models": [{"path": path,
             "url": "https://huggingface.co/example/resolve/commit/example.safetensors",
@@ -64,6 +84,15 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(graph["3"]["inputs"]["vae_name"], "flux2-vae-klein.safetensors")
                     self.assertEqual(graph["17"]["class_type"], "ReferenceLatent")
                     self.assertEqual(graph["18"]["class_type"], "ReferenceLatent")
+
+    def test_z_image_workflow_matches_pinned_weights(self):
+        graph = json.loads(Path("workflows/z-image-api.json").read_text())
+        self.assertEqual(graph["1"]["inputs"]["unet_name"], "z_image_bf16.safetensors")
+        self.assertEqual(graph["2"]["inputs"]["clip_name"], "qwen_3_4b.safetensors")
+        self.assertEqual(graph["2"]["inputs"]["type"], "qwen_image")
+        self.assertEqual(graph["3"]["inputs"]["vae_name"], "ae.safetensors")
+        self.assertEqual(graph["6"]["inputs"]["cfg"], 1.0)
+        self.assertEqual(graph["6"]["inputs"]["sampler_name"], "euler")
 
     def test_ernie_image_standard_defaults(self):
         graph = json.loads(Path("workflows/text-to-image-api.json").read_text())

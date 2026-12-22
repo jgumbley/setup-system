@@ -7,13 +7,14 @@ import io
 import json
 from pathlib import Path
 import statistics
+import struct
 import threading
 import time
 import uuid
 from urllib.parse import urlencode
 
 import requests
-from PIL import Image, ImageStat
+from PIL import Image, ImageDraw, ImageStat
 import websocket
 
 WORKFLOWS = Path(__file__).parent / "workflows"
@@ -153,6 +154,7 @@ class Client:
             if data.get("node_errors"):
                 raise RuntimeError(f"Invalid nodes: {data['node_errors']}")
             prompt_id = data["prompt_id"]
+            (output / f"{label}-submission.json").write_text(json.dumps(data, indent=2) + "\n")
             events = []
             deadline = started + 1800
             try:
@@ -183,6 +185,23 @@ class Client:
             raise RuntimeError(json.dumps(history["status"]))
         files = []
         for node_output in history["outputs"].values():
+            for item in node_output.get("3d", []):
+                response = self.http.get(self.url + "/view", params=item, timeout=60)
+                response.raise_for_status()
+                content = response.content
+                magic, version, length = struct.unpack_from("<4sII", content)
+                chunk_length, chunk_type = struct.unpack_from("<I4s", content, 12)
+                if magic != b"glTF" or version != 2 or length != len(content) or chunk_type != b"JSON":
+                    raise RuntimeError("Invalid GLB output")
+                document = json.loads(content[20:20 + chunk_length])
+                vertices = sum(document["accessors"][primitive["attributes"]["POSITION"]]["count"]
+                               for mesh in document["meshes"] for primitive in mesh["primitives"])
+                if vertices < 3:
+                    raise RuntimeError("Generated mesh is empty")
+                path = output / f"{label}-{len(files)}.glb"
+                path.write_bytes(content)
+                files.append({"path": str(path), "server": item, "vertices": vertices,
+                              "sha256": hashlib.sha256(content).hexdigest()})
             for item in node_output.get("images", []):
                 response = self.http.get(self.url + "/view", params=item, timeout=60)
                 response.raise_for_status()
@@ -204,7 +223,7 @@ class Client:
                 files.append({"path": str(path), "server": item,
                               "sha256": hashlib.sha256(response.content).hexdigest()})
         if not files:
-            raise RuntimeError("No PNG outputs returned")
+            raise RuntimeError("No PNG or GLB outputs returned")
         (output / f"{label}-history.json").write_text(json.dumps(history, indent=2) + "\n")
         record = {"label": label, "prompt_id": prompt_id, "seconds": elapsed,
                   "vram": vram.report(), "files": files, "events": events}
@@ -260,9 +279,36 @@ def reproduce_ernie(client, output, history_path):
         return
 
 
+def hunyuan_check(client, output):
+    output.mkdir(parents=True, exist_ok=False)
+    image_path = output / "input.png"
+    image = Image.new("RGB", (512, 512), "white")
+    draw = ImageDraw.Draw(image)
+    for radius in range(180, 0, -1):
+        shade = int(80 + 150 * (1 - radius / 180))
+        draw.ellipse((256-radius, 256-radius, 256+radius, 256+radius), fill=(shade, 70, 50))
+    image.save(image_path)
+    uploaded = client.upload(image_path)
+    graph = {
+        "1": {"class_type": "ImageOnlyCheckpointLoader", "inputs": {"ckpt_name": "hunyuan_3d_v2.1.safetensors"}},
+        "2": {"class_type": "LoadImage", "inputs": {"image": uploaded}},
+        "3": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["1", 1], "image": ["2", 0], "crop": "center"}},
+        "4": {"class_type": "Hunyuan3Dv2Conditioning", "inputs": {"clip_vision_output": ["3", 0]}},
+        "5": {"class_type": "EmptyLatentHunyuan3Dv2", "inputs": {"resolution": 4096, "batch_size": 1}},
+        "6": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["1", 0], "shift": 1.0, "sampling": "flow"}},
+        "7": {"class_type": "KSampler", "inputs": {"model": ["6", 0], "positive": ["4", 0], "negative": ["4", 1], "latent_image": ["5", 0], "seed": 42, "steps": 30, "cfg": 5.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0}},
+        "8": {"class_type": "VAEDecodeHunyuan3D", "inputs": {"samples": ["7", 0], "vae": ["1", 2], "num_chunks": 8000, "octree_resolution": 128}},
+        "9": {"class_type": "VoxelToMesh", "inputs": {"voxel": ["8", 0], "algorithm": "surface net", "threshold": 0.6}},
+        "10": {"class_type": "SaveGLB", "inputs": {"mesh": ["9", 0], "filename_prefix": "setup-check/hunyuan3d"}},
+    }
+    result = client.generate(graph, output, "hunyuan")
+    (output / "report.json").write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps({key: result[key] for key in ("prompt_id", "seconds", "vram", "files")}, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["benchmark", "generate", "reproduce-ernie"])
+    parser.add_argument("action", choices=["benchmark", "generate", "reproduce-ernie", "hunyuan-check"])
     parser.add_argument("--history", type=Path)
     parser.add_argument("--url", default="http://127.0.0.1:8188")
     parser.add_argument("--output", type=Path, required=True)
@@ -274,7 +320,9 @@ def main():
     parser.add_argument("--image", type=Path)
     args = parser.parse_args()
     client = Client(args.url)
-    if args.action == "benchmark":
+    if args.action == "hunyuan-check":
+        hunyuan_check(client, args.output)
+    elif args.action == "benchmark":
         benchmark(client, args.output, args.seed)
     elif args.action == "reproduce-ernie":
         if args.history is None:

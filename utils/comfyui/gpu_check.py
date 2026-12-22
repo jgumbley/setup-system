@@ -12,6 +12,8 @@ torch.manual_seed(123)
 start = time.monotonic()
 torch.cuda.reset_peak_memory_stats()
 with torch.inference_mode():
+    tokens = torch.tensor([[1, 2, 3]], device="cuda", dtype=torch.long)
+    assert tokens.sum().item() == 6, "Token tensor transfer failed"
     a = torch.randn(1024, 1024, device="cuda", dtype=torch.bfloat16)
     product = a @ a.T
     assert torch.isfinite(product).all().item(), "BF16 matmul is non-finite"

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+export XDG_RUNTIME_DIR="{{ sunshine_host_runtime_dir }}"
+export WAYLAND_DISPLAY="{{ sunshine_host_wayland_display }}"
+export SDL_VIDEODRIVER=x11
+export DISPLAY=:0
+export PULSE_SERVER="{{ sunshine_host_pulse_server }}"
+export XDG_CACHE_HOME="{{ sunshine_host_game_cache_dir }}/eaadwig"
+
+source "{{ sunshine_host_install_dir }}/bin/game-session.sh"
+game_session_begin "EAADWIG" "{{ sunshine_host_controller_preflight_enabled | bool | lower }}"
+game_session_require_runtime "{{ sunshine_host_openmw_dir }}" "{{ sunshine_host_openmw_binary }}" "EAADWIG"
+game_session_require_writable_dir "{{ sunshine_host_eaadwig_state_dir }}" "EAADWIG"
+game_session_require_writable_dir "$XDG_CACHE_HOME" "EAADWIG"
+test -L "{{ sunshine_host_eaadwig_dir }}/current" || game_session_show_error "EAADWIG: RELEASE MISSING" "No approved world release is installed."
+release=$(readlink -f "{{ sunshine_host_eaadwig_dir }}/current")
+game_session_require_file "$release/MANIFEST.json" "EAADWIG"
+game_session_require_file "$release/launch.py" "EAADWIG"
+
+exec python3 -B - "$release" "{{ sunshine_host_eaadwig_state_dir }}" "{{ sunshine_host_openmw_binary }}" "{{ sunshine_host_openmw_dir }}/share/games/openmw/resources" <<'LAUNCH'
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import sys
+
+release, state = map(Path, sys.argv[1:3])
+if release.parent != Path("{{ sunshine_host_eaadwig_dir }}") or not re.fullmatch(r"[0-9a-f]{64}", release.name):
+    raise ValueError("Invalid selected Eaadwig release")
+game = json.loads((release / "game.json").read_text())
+if game["engine"] != sys.argv[3] or game["resources"] != sys.argv[4]:
+    raise ValueError("Release does not match Holly's OpenMW runtime")
+config = state / "config"
+config.mkdir(exist_ok=True)
+settings = config / "settings.cfg"
+if not settings.exists():
+    settings.write_text((release / "config/settings.cfg").read_text() + "\n[Video]\nfullscreen = true\nresolution x = 1920\nresolution y = 1080\n")
+configuration = runpy.run_path(str(release / "launch.py"))["configuration"]
+command, environment = configuration(release, game["scenes"][0], state)
+os.execve(command[0], command, environment)
+LAUNCH

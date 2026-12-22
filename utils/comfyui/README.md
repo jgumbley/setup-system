@@ -6,6 +6,89 @@ For development, `make test_role role=comfyui` uses the same exact-host role
 selection. The helper `make -C utils/comfyui setup-pane` opens that operation in
 the `comfyui-setup` tmux session, with the `comfyui` tag to skip unrelated roles.
 
+Before a new setup, `make holly-session-inspect` reports the old remote setup
+panes and their child processes. `make holly-session-close` closes that session
+only when all panes are dead or idle shells with no children. Then
+`make holly-view-close` closes the local idle `holly-setup` window. These targets
+retain the ComfyUI service, models, outputs and setup files and refuse to kill
+an active installation.
+
+## Hunyuan UV and PBR textures
+
+### Surface-net extraction correction
+
+The pinned ComfyUI surface-net extractor connects four active cells without
+checking whether their shared grid edge crosses the isosurface. This creates
+extra faces on thin structures. `runtime.py` applies a guarded, idempotent
+correction to face eligibility. It preserves vertex positions and refuses
+unrecognised source. A full role run restores only this managed correction
+before the upstream checkout, then reapplies it; other source edits remain
+protected by the checkout's `force: false` policy.
+
+Use `make holly-paint-review` and `make holly-paint-patch` for the existing
+reviewed workspace deployment, then `make holly-mesh-preflight` to test a
+temporary workspace copy of the actual installed source. Apply through
+`make holly-mesh-setup`: the exact-host role with tag `comfyui-mesh` checks the
+queue is idle, applies and validates the patch, and restarts ComfyUI through
+its normal handler. Enter sudo credentials only in the setup pane. Verify
+with `make holly-mesh-check`.
+
+The CPU regression checks preserve sphere, ellipsoid and torus vertices and
+faces exactly. A thin box changes from 1,581 non-manifold edges to zero, with
+the same 722 vertices. This fixes extra face creation; it does not solve all
+surface-net ambiguous-cell configurations or establish facial likeness.
+Validate the resulting character geometry before painting it. Keep the same
+reference and generation settings when measuring this correction.
+
+The `comfyui-paint` role tag installs the pinned Hunyuan3D 2.1 node pack,
+Xatlas UV unwrapping, mesh cleanup/decimation, the HIP-built rasterizer and
+native mesh inpainting extension. Only this custom-node folder is whitelisted.
+It retains the installed Torch/ROCm versions by constraining the additional
+hash-locked dependencies against `requirements.lock`.
+
+`paint-sources.json` pins the upstream integration. `paint-models.json` pins
+22 paint/DINO files (11.4 GB) by immutable revision, size and SHA-256. Downloads
+reuse the existing resumable, verified model downloader under
+`/opt/models/hunyuan-paint`; runtime inference uses these local paths.
+The installation adapts upstream output/temp paths to ComfyUI's configured
+state directories and retains CPU offloading for Holly's 24 GB GPU.
+
+From this directory:
+
+```sh
+make holly-paint-inspect
+make paint-lock
+make holly-paint-review
+make holly-paint-patch
+make holly-paint-setup
+make holly-paint-validate
+```
+
+Review the patch before applying it. Setup uses the exact-host Ansible runner
+and `pane.sh`; type sudo credentials only in the setup pane. It downloads
+weights first, requires an idle queue, stops ComfyUI for extension installation,
+validates real UV generation and AMD triangle rasterization, then restarts with
+the node whitelist. A failed installation remains visibly failed; do not submit
+new work until it has been repaired. `make paint-validate` is a module smoke
+check; a completed, visually inspected textured export is still required to
+validate generation quality. Existing shape generation continues to use the
+native checkpoint already installed.
+
+`make paint-source` creates the initial source inspection checkout and manifest;
+`make paint-metadata` creates the initial weight manifest. Both refuse to replace
+an existing manifest. Model files and runtime build artifacts are not committed.
+
+`make paint-generate MESH=/var/lib/comfyui/output/example.glb IMAGE=/path/reference.png OUTPUT=/path/new-run`
+uses the standard ComfyUI API to reduce the mesh to 50,000 faces, unwrap UVs,
+generate six views at 512 pixels, bake 2048-pixel albedo and metallic/roughness
+maps and export GLB. The output directory must be new; submission identifiers,
+API/UI workflows and results are retained. The validator requires UV coordinates
+and both PBR texture references in the GLB. Use `make holly-paint-progress` to
+inspect downloads and native build activity without starting another job.
+`make holly-paint-generate` accepts the same three paths on Holly.
+`make holly-paint-collect OUTPUT=/absolute/remote/run` collects that run into a
+new `.runtime/<run-name>` directory on the controlling host.
+
 ## Models
 
 From this directory:
@@ -18,7 +101,7 @@ make verify
 Ansible creates `/opt/models` with the correct ownership, then calls the same
 `make models` target as the service user. `models.json` is the single source for
 the destination paths, immutable Hugging Face revision URLs, file sizes and
-SHA-256 hashes. All three files are public downloads; no Hugging Face token is
+SHA-256 hashes. All six files are public downloads; no Hugging Face token is
 required. Downloads resume into `.part` files and become visible to ComfyUI only
 after size and hash verification. A lock prevents concurrent download/clean
 operations. Existing files are verified on every invocation, including Ansible
@@ -28,15 +111,38 @@ Files managed by this utility:
 
 ```text
 /opt/models/
+  checkpoints/hunyuan_3d_v2.1.safetensors
   diffusion_models/ernie-image.safetensors
+  diffusion_models/z_image_bf16.safetensors
   text_encoders/ministral-3-3b.safetensors
+  text_encoders/qwen_3_4b.safetensors
+  vae/ae.safetensors
   vae/flux2-vae.safetensors
 ```
+
+`vae/ae.safetensors` and `diffusion_models/z_image_bf16.safetensors` come from
+`Comfy-Org/Z-Image`, the ComfyUI-ready repackaging of Tongyi-MAI's Z-Image
+(`text-to-image`, Apache-2.0, ungated). Upstream `Tongyi-MAI/Z-Image` itself
+ships only diffusers-format weights, which ComfyUI does not load directly, so
+the Comfy-Org split files are what this manifest installs. The upstream text
+encoder `qwen_3_4b.safetensors` was already present and matches the pinned
+Comfy-Org revision hash, so only the diffusion model and VAE are new downloads.
+Both are pinned to revision `94d47a468ec820d29a5dc09d4642539d76d49542`.
+
+### Z-Image
+
+Z-Image is a `text-to-image` model (Apache-2.0, ungated) repackaged by Comfy-Org
+as single-file weights. Load it with `UNETLoader` (`z_image_bf16.safetensors`),
+`CLIPLoader` with type `qwen_image` (`qwen_3_4b.safetensors`) and `VAELoader`
+(`ae.safetensors`). The published `z-image-api.json` workflow is the reference
+graph and runs at CFG 1.0 with the euler/simple sampler; eight steps already
+produce a usable image. Use `EmptySD3LatentImage` for the latent. No LoRA and no
+reference images are part of this workflow.
 
 The role also creates `/opt/models/loras` and registers `loras: loras/` in
 `/etc/comfyui/extra_model_paths.yaml`. ComfyUI discovers supported LoRA files
 recursively there. Locally trained adapters are published separately from the
-three pinned downloads, so `make clean` does not remove them. The sibling
+pinned downloads, so `make clean` does not remove them. The sibling
 `lora-char` repository's `make publish-comfyui` publishes its completed adapter
 and verifies discovery through the ComfyUI API.
 
@@ -53,7 +159,7 @@ make clean
 make
 ```
 
-`clean` deletes only the three explicitly listed ERNIE-Image weights and their
+`clean` deletes only the explicitly listed weights and their
 partial downloads, leaving unrelated models, uploads and generated output
 untouched. During setup, the checksum-verified previous VAE is preserved as
 `vae/flux2-vae-klein.safetensors`; the previous Klein diffusion model and text
@@ -65,6 +171,34 @@ it, and update the workflow loader filename as well.
 
 The ERNIE-Image files are pinned to an immutable revision of
 `Comfy-Org/ERNIE-Image` and verified by size and SHA-256 before installation.
+
+### Hunyuan3D 2.1 shape generation
+
+The Comfy-Org checkpoint combines the single-image shape pipeline into one
+7,365,943,290-byte safetensors file. It is pinned to revision
+`d28dcff0eb85a3740955e24cb1d53def66591278`; the manifest records its SHA-256.
+The role registers `/opt/models/checkpoints` with ComfyUI. The native Hunyuan3D
+workflow produces an untextured GLB for Blender sculpting; this does not install
+the separate paint model or supply character rigging.
+
+On Holly, `make setup-models-pane` applies just model directories, verified
+downloads, search paths, inventory and service activation using the normal
+hostname-checked role runner. Run with an idle generation queue. The pane may
+request the become password. This path leaves the ROCm runtime and driver alone.
+Do not run `make clean` when adding this model: existing image weights are kept
+and verified. `make model-metadata` inspects upstream metadata for future updates.
+From another checkout, `make holly-diff` prepares a patch against Holly's actual
+model-management sources; review it before `make holly-patch`. Neither commits.
+
+After setup, `make hunyuan-check` requires an idle queue and runs a synthetic
+sphere image through the native checkpoint, image encoder, 30 diffusion steps,
+128-resolution mesh decoding and GLB export. It validates nonempty mesh data and
+saves the API/UI graphs, submission ID, history, GLB, timing and sampled VRAM
+under a new `.runtime/hunyuan-<timestamp>/` directory. `make holly-hunyuan-check`
+runs this on Holly. This is a runtime check, not a character-likeness assessment.
+
+Sources: [checkpoint](https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1),
+[native ComfyUI workflow](https://docs.comfy.org/tutorials/3d/hunyuan3D-2).
 
 ## Runtime and driver
 
@@ -183,8 +317,15 @@ physically calibrated normal/roughness maps are not guaranteed by these graphs.
 make test
 make status
 make versions
+make installed-gpu-check
 make benchmark
 ```
+
+`installed-gpu-check` exercises the installed `/opt/comfyui/venv` directly,
+including integer token transfers, BF16 matrix multiplication, attention and
+convolution. `gpu-check` uses the separate workspace runtime from `make prepare`.
+The setup pane carries its Ansible tag selection in the launched command so it
+survives the tmux environment boundary.
 
 For an agent-run benchmark, `make benchmark-pane` uses the existing
 `comfyui-setup` tmux session; `make benchmark-status` reads its progress.
@@ -247,3 +388,56 @@ The host has Ubuntu 26.04, kernel `7.0.0-29-generic`, 61 GiB system RAM and
 `3C579E7F273939F4A3F71D3`; the installed DKMS source version is
 `88983A47E73AF492726AD7C`. **The new driver still requires a reboot and another
 benchmark.** These measurements validate the currently loaded driver only.
+
+`make holly-paint-pipeline-check MESH=... IMAGE=... OUTPUT=...` checks the full
+paint/export pipeline in a fresh process using a patched workspace copy of the
+installed sources. It requires an idle ComfyUI queue and unloads cached models.
+It does not alter or restart the service. This validates compatibility changes
+before applying them through the role. The bundled model loader code is pinned
+and checksum-verified with the model manifest; its loading is explicitly allowed
+with local files only.
+
+`make holly-paint-vae-check IMAGE=... OUTPUT=...` compares a full-precision VAE round trip on CPU, MIOpen GPU and native GPU convolution, recording numerical differences and reconstructions in a new output directory.
+
+### Verified compatibility fixes (2026-11-12)
+
+The VAE runs in FP32 with Diffusers `AttnProcessor` (explicit matrix products).
+On Holly, the default GPU attention path produced colour artefacts and differed
+from a CPU VAE reference by mean absolute pixel error 0.01412; explicit attention
+reduced that error to 0.000000243. This is selected deliberately, with no runtime
+fallback. The UNet remains FP16 and uses model CPU offloading. The VAE consumes
+inputs on the execution device, and slicing/tiling use the VAE's current API.
+The full model frame uses orthographic scale 1.3 to include the head and shoes.
+
+The isolated `paint-character-check-07` run completed in 51.3 seconds, with
+13.56 GiB sampled whole-device peak VRAM. Front/back albedo and material maps
+were visually inspected and the earlier coloured corruption was absent.
+The result is a textured, approximately 50,000-triangle mesh with UVs and embedded
+albedo/metallic-roughness maps. Rigging and animation topology remain separate
+work. Service API export was verified on 13 November after anchoring the
+remaining `mr_combined.png` temporary write beside the writable output.
+The c0091 and c0168 API runs exported validated, visually reviewed textured GLBs.
+
+## Controlled texture resolution
+
+`holly-paint-generate` and `paint-generate` accept `VIEW_SIZE=512|768`
+(default 512). This changes the six generated views while retaining the saved
+2048px bake, seed, sampling settings and geometry. Compare the same MESH and
+IMAGE using fresh OUTPUT directories. Each graph, timing, sampled whole-GPU
+peak and validated GLB is recorded. Do not infer shape-stage memory from a
+texture-stage measurement. Keep FP32 VAE explicit attention and CPU offloading.
+
+On 13 November, the same c0168 mesh/reference took 49.42 seconds at 512px
+(11.90 GiB sampled whole-GPU peak) and 101.26 seconds at 768px (17.45 GiB).
+Geometry was identical, both PBR maps and UVs passed validation, and four
+768px renders were inspected. The visual gain was modest; 512 remains the
+routine preview default. Use 768 selectively for a detail pass. These are
+individual measurements, not guaranteed timings or memory limits.
+
+The 768px evidence is in
+`.runtime/antigone-c0168-paint768-20261113b/`; the controlling Philby checkout
+has the Blender review at `frames/antigone/work/c0168-paint768-review/` and
+the full recommendation in `frames/eadwig/HOLLY3D-COMPARISON.md`.
+The request checks resolution and queue availability before creating its run
+directory. A busy queue fails explicitly without submitting or reserving an
+empty output directory. Existing outputs are still never overwritten.

@@ -16,6 +16,10 @@ game_session_require_nas "MORROWIND"
 game_session_require_writable_dir "{{ sunshine_host_morrowind_config_dir }}" "MORROWIND"
 game_session_require_writable_dir "{{ sunshine_host_morrowind_user_data_dir }}" "MORROWIND"
 game_session_require_writable_dir "{{ sunshine_host_morrowind_data_local_dir }}" "MORROWIND"
+{% for shader_file in sunshine_host_openmw_graphics.required_files %}
+game_session_require_file "{{ sunshine_host_openmw_graphics.install_dir }}/{{ shader_file }}" "MORROWIND"
+{% endfor %}
+game_session_require_file "{{ sunshine_host_openmw_dir }}/share/games/openmw/resources/vfs/shaders/bloomlinear.omwfx" "MORROWIND"
 
 game_session_require_sha256 3dcd5e6bfa08245521a53374bf733ee5c920df49103898a15aa31144ad64cf48 "{{ sunshine_host_morrowind_data_dir }}/Morrowind.bsa" "MORROWIND"
 game_session_require_sha256 5c3c8c2cbd20e25901b59b3ece33d36b7ef0e3d60ad8d11828bcc61a5ead1647 "{{ sunshine_host_morrowind_data_dir }}/Morrowind.esm" "MORROWIND"
@@ -60,6 +64,9 @@ exec "{{ sunshine_host_openmw_binary }}" \
   --data="{{ sunshine_host_morrowind_data_dir }}" \
   --data="{{ sunshine_host_morrowind_julan_dir }}" \
   --data="{{ sunshine_host_morrowind_katisha_dir }}" \
+{% for shader_directory in sunshine_host_openmw_graphics.data_directories %}
+  --data="{{ sunshine_host_openmw_graphics.install_dir }}/{{ shader_directory }}" \
+{% endfor %}
   --fallback-archive=Morrowind.bsa \
   --fallback-archive=Tribunal.bsa \
   --fallback-archive=Bloodmoon.bsa \

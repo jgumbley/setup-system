@@ -19,7 +19,7 @@ def entries(manifest):
         relative = Path(item["path"])
         if (relative.is_absolute() or ".." in relative.parts
                 or len(relative.parts) != 2 or relative.suffix != ".safetensors"
-                or relative.parts[0] not in {"diffusion_models", "text_encoders", "vae"}):
+                or relative.parts[0] not in {"checkpoints", "diffusion_models", "text_encoders", "vae"}):
             raise ValueError(f"Invalid managed model path: {relative}")
         if len(item["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in item["sha256"]):
             raise ValueError("Invalid SHA-256")

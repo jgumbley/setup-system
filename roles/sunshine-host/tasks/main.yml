@@ -97,6 +97,7 @@
       - libxxf86vm-dev
       - make
       - mesa-common-dev
+      - mpv
       - openssl
       - patch
       - pkg-config
@@ -200,6 +201,14 @@
     group: "{{ sunshine_host_group }}"
     mode: '0700'
 
+- name: Create Eaadwig release destination
+  ansible.builtin.file:
+    path: "{{ sunshine_host_eaadwig_dir }}"
+    state: directory
+    owner: "{{ sunshine_host_user }}"
+    group: "{{ sunshine_host_group }}"
+    mode: '0755'
+
 - name: Create private local game state directories
   ansible.builtin.file:
     path: "{{ item }}"
@@ -209,6 +218,7 @@
     mode: '0700'
   loop:
     - "{{ sunshine_host_game_state_dir }}"
+    - "{{ sunshine_host_eaadwig_state_dir }}"
     - "{{ sunshine_host_quake3_home_dir }}"
     - "{{ sunshine_host_quake3_home_dir }}/baseq3"
     - "{{ sunshine_host_rocknix_state_dir }}"
@@ -309,6 +319,7 @@
     - "{{ sunshine_host_game_cache_dir }}/morrowind"
     - "{{ sunshine_host_game_cache_dir }}/morrowind/native"
     - "{{ sunshine_host_game_cache_dir }}/morrowind/rocknix"
+    - "{{ sunshine_host_game_cache_dir }}/eaadwig"
     - "{{ sunshine_host_game_cache_dir }}/quake3"
     - "{{ sunshine_host_game_cache_dir }}/rocknix"
 
@@ -339,6 +350,8 @@
       dest: game-session.sh
     - src: run-morrowind-openmw.sh.j2
       dest: run-morrowind-openmw.sh
+    - src: run-eaadwig-openmw.sh.j2
+      dest: run-eaadwig-openmw.sh
     - src: run-quake3.sh.j2
       dest: run-quake3.sh
     - src: quest-philby-app.sh.j2
@@ -351,7 +364,7 @@
       dest: quest-ready-terminal.sh
   notify: Sunshine Host configuration changed
 
-- name: Install Sunshine Host camera share-link placeholder
+- name: Install Sunshine Host camera stream placeholder
   ansible.builtin.copy:
     dest: "{{ sunshine_host_state_dir }}/camera.env"
     owner: "{{ sunshine_host_user }}"
@@ -359,10 +372,7 @@
     mode: '0600'
     force: no
     content: |
-      # UniFi camera share link. Local secret: never commit to git.
-      # Create/copy the share link from UniFi Protect > Camera > Share,
-      # then uncomment:
-      # CAMERA_SHARE_URL=https://monitor.ui.com/your-share-id
+      STREAM_URL=
 
 - name: Install Sunshine Host socket readiness helper
   ansible.builtin.copy:
@@ -384,6 +394,7 @@
     - philby
     - camera
     - morrowind
+    - eaadwig
     - quake3
     - rocknix
     - steam
@@ -431,8 +442,6 @@
     path: "{{ item }}"
     state: absent
   loop:
-    - "{{ sunshine_host_install_dir }}/bin/run-eaadwig-openmw.sh"
-    - "{{ sunshine_host_config_dir }}/covers/eaadwig.png"
     - "{{ sunshine_host_install_dir }}/bin/run-doom3.sh"
     - "{{ sunshine_host_install_dir }}/bin/quest-tmux-app.sh"
   notify: Sunshine Host configuration changed

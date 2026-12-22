@@ -23,3 +23,6 @@ content=master_index.esp
 content=Siege at Firemoth.esp
 content=KS_Julan_Ashlander Companion_2.0.esp
 content=KS_Katisha's_Fancy_Threads_1.0.esp
+# BEGIN setup-system Morrowind engine settings
+{{ openmw_ini_settings.stdout_lines | select('match', '^fallback=') | join('\n') }}
+# END setup-system Morrowind engine settings

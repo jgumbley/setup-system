@@ -10,6 +10,8 @@ UMask=0077
 User={{ sunshine_host_user }}
 Group={{ sunshine_host_group }}
 SupplementaryGroups=input render video audio
+# Allow Sunshine's streaming threads to request their own -10/-15 priorities.
+LimitNICE=-15
 StateDirectory=sunshine-host
 StateDirectoryMode=0700
 Environment=HOME={{ sunshine_host_state_dir }}
