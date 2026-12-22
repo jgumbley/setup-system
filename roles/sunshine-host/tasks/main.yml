@@ -307,6 +307,40 @@
       input_r_y_minus_axis_label = "Right Analog Up"
       input_menu_toggle_btn_label = "Guide"
 
+- name: Create local Morrowind asset directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ sunshine_host_user }}"
+    group: "{{ sunshine_host_group }}"
+    mode: '0755'
+  loop:
+    - "{{ sunshine_host_morrowind_assets_dir }}"
+    - "{{ sunshine_host_morrowind_data_dir }}"
+    - "{{ sunshine_host_morrowind_julan_dir }}"
+    - "{{ sunshine_host_morrowind_katisha_dir }}"
+
+- name: Sync Morrowind assets locally from NAS
+  ansible.builtin.command:
+    argv:
+      - rsync
+      - -a
+      - --delete
+      - --itemize-changes
+      - "{{ item.src }}/"
+      - "{{ item.dest }}/"
+  become: true
+  become_user: "{{ sunshine_host_user }}"
+  loop:
+    - src: "{{ sunshine_host_morrowind_nas_dir }}/Data Files"
+      dest: "{{ sunshine_host_morrowind_data_dir }}"
+    - src: "{{ sunshine_host_morrowind_nas_dir }}/lm_plugins/Julan"
+      dest: "{{ sunshine_host_morrowind_julan_dir }}"
+    - src: "{{ sunshine_host_morrowind_nas_dir }}/lm_plugins/Katisha/Data Files"
+      dest: "{{ sunshine_host_morrowind_katisha_dir }}"
+  register: sunshine_host_morrowind_sync
+  changed_when: sunshine_host_morrowind_sync.stdout | trim != ''
+
 - name: Create rebuildable local game cache directories
   ansible.builtin.file:
     path: "{{ item }}"
