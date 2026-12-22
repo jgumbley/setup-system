@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+runtime=/var/lib/flatpak/exports/share/openxr/1/openxr_wivrn.json
+if [[ ! -r "$runtime" ]]; then
+  runtime=/home/system/.config/openxr/1/active_runtime.json
+fi
+if [[ ! -r "$runtime" ]]; then
+  echo 'No readable WiVRn OpenXR runtime manifest' >&2
+  exit 1
+fi
+export XR_RUNTIME_JSON="$runtime"
+user_data="{{ wivrn_state }}/native/user-data"
+{{ lookup('file', playbook_dir + '/roles/openmw/files/stop-openmw.sh') }}
+
+exec "{{ wivrn_runtime }}/bin/openmw_vr" \
+  --config="{{ wivrn_config }}" \
+  --user-data="$user_data" \
+  --data-local="{{ wivrn_state }}/native/data-local" \
+  --replace=data --replace=fallback-archive --replace=content \
+{% for path in wivrn_data %}
+  --data="{{ path }}" \
+{% endfor %}
+{% for directory in wivrn_graphics.data_directories %}
+  --data="{{ wivrn_graphics.install_dir }}/{{ directory }}" \
+{% endfor %}
+{% for archive in wivrn_archives %}
+  --fallback-archive="{{ archive }}" \
+{% endfor %}
+{% for plugin in wivrn_content %}
+  --content="{{ plugin }}" \
+{% endfor %}
+  "$@"

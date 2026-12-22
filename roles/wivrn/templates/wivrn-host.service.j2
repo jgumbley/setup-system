@@ -1,0 +1,17 @@
+[Unit]
+Description=Headless WiVRn server
+Requires=user@{{ wivrn_uid }}.service
+After=user@{{ wivrn_uid }}.service avahi-daemon.service network.target
+
+[Service]
+User=system
+Group=system
+SupplementaryGroups=input render video audio
+Environment=XDG_RUNTIME_DIR=/run/user/{{ wivrn_uid }}
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ wivrn_uid }}/bus
+ExecStart=/usr/bin/flatpak run --device=all --command=wivrn-server io.github.wivrn.wivrn
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -62,7 +62,10 @@ def require_holly(manifest: dict) -> None:
         fail(f"this utility is Holly-only: expected host {expected!r}, got {actual!r}")
 
 
-def require_openmw_host(manifest: dict) -> None:
+def require_openmw_host(manifest: dict, runtime: str) -> None:
+    if runtime == "openmw-vr":
+        require_holly(manifest)
+        return
     expected = manifest["openmw_hosts"]
     actual = short_hostname()
     if actual not in expected:
@@ -943,7 +946,17 @@ def build_dir_contract(manifest: dict, runtime: str) -> tuple[Path, bool]:
     return build_dir, False
 
 
-def validate_openmw_payload(root: Path, description: str) -> None:
+def validate_openmw_payload(root: Path, description: str, runtime: str) -> None:
+    config = root / "etc" / "openmw"
+    for name in ("defaults.bin", "openmw.cfg"):
+        safe_regular_file(config / name, f"{description} global configuration {name}")
+    resources = root / "share" / "games" / "openmw" / "resources"
+    for name in ("vfs", "vfs-mw"):
+        safe_directory(resources / name, f"{description} virtual filesystem {name}")
+    if runtime == "openmw-vr":
+        validate_elf(root / "bin" / "openmw_vr", "OpenMW VR binary")
+        safe_regular_file(config / "openxrinteractionprofiles.xml", "OpenXR interaction profiles")
+        return
     for name, binary_description in (
         ("openmw", "OpenMW binary"),
         ("openmw-launcher", "OpenMW launcher"),
@@ -955,36 +968,29 @@ def validate_openmw_payload(root: Path, description: str) -> None:
         safe_regular_file(root / "share" / "applications" / name, f"{description} desktop entry {name}")
     for name in ("openmw.png", "openmw-cs.png"):
         safe_regular_file(root / "share" / "pixmaps" / name, f"{description} desktop icon {name}")
-    for name in ("defaults.bin", "openmw.cfg"):
-        safe_regular_file(root / "etc" / "openmw" / name, f"{description} global configuration {name}")
-    resources = root / "share" / "games" / "openmw" / "resources"
-    for name in ("vfs", "vfs-mw"):
-        safe_directory(resources / name, f"{description} virtual filesystem {name}")
     safe_regular_file(
         resources / "shaders" / "core" / "lighting" / "cluster.comp",
         f"{description} clustered lighting shader",
     )
 
 
-def validate_openmw_install(manifest: dict) -> None:
-    runtime = "openmw"
+def validate_openmw_install(manifest: dict, runtime: str = "openmw") -> None:
     spec = manifest["runtimes"][runtime]
     root, final, _ = install_paths(manifest, runtime)
     safe_directory(final, "OpenMW install")
     require_marker(final / RUNTIME_MARKER, runtime_marker(spec, runtime))
-    validate_openmw_payload(final, "OpenMW install")
+    validate_openmw_payload(final, f"{runtime} install", runtime)
     verify_current(root, spec["version"])
 
 
-def build_openmw(manifest: dict) -> None:
-    require_openmw_host(manifest)
+def build_openmw(manifest: dict, runtime: str = "openmw") -> None:
+    require_openmw_host(manifest, runtime)
     require_root()
-    runtime = "openmw"
     spec = manifest["runtimes"][runtime]
     root, final, _ = install_paths(manifest, runtime)
     if final.exists() or final.is_symlink():
-        validate_openmw_install(manifest)
-        print(f"OpenMW {spec['version']} is already installed and exact")
+        validate_openmw_install(manifest, runtime)
+        print(f"{runtime} {spec['version']} is already installed and exact")
         return
     for command in ("cmake", "ninja"):
         command_exists(command)
@@ -1014,12 +1020,12 @@ def build_openmw(manifest: dict) -> None:
     run(["cmake", "--install", str(build_dir)], env=env)
     payload = destdir / final.relative_to("/")
     safe_directory(payload, "staged OpenMW install")
-    validate_openmw_payload(payload, "staged OpenMW install")
+    validate_openmw_payload(payload, f"staged {runtime} install", runtime)
     write_kv_marker(payload / RUNTIME_MARKER, runtime_marker(spec, runtime))
     os.rename(payload, final)
     shutil.rmtree(destdir)
     ensure_current(root, spec["version"])
-    validate_openmw_install(manifest)
+    validate_openmw_install(manifest, runtime)
 
 
 def validate_quake_payload(root: Path, description: str) -> None:
@@ -1384,6 +1390,7 @@ def clean_rocknix_cache(manifest: dict) -> None:
 
 def build_all(manifest: dict) -> None:
     build_openmw(manifest)
+    build_openmw(manifest, "openmw-vr")
     build_quake3(manifest)
     build_rocknix(manifest)
     verify(manifest)
@@ -1645,20 +1652,20 @@ def status_rocknix(manifest: dict) -> None:
         fail(f"{failures} ROCKNIX status check(s) failed")
 
 
-def verify_openmw(manifest: dict) -> None:
-    require_openmw_host(manifest)
-    validate_openmw_install(manifest)
-    print("OpenMW runtime, authoring tools, desktop assets, marker, and current link verify")
+def verify_openmw(manifest: dict, runtime: str = "openmw") -> None:
+    require_openmw_host(manifest, runtime)
+    validate_openmw_install(manifest, runtime)
+    print(f"{runtime} payload, marker, and current link verify")
 
 
-def status_openmw(manifest: dict) -> None:
-    require_openmw_host(manifest)
+def status_openmw(manifest: dict, runtime: str = "openmw") -> None:
+    require_openmw_host(manifest, runtime)
     try:
-        validate_openmw_install(manifest)
+        validate_openmw_install(manifest, runtime)
     except ContractError as exc:
-        print(f"[FAIL] OpenMW: {exc}")
-        fail("OpenMW status check failed")
-    print("[ OK ] OpenMW")
+        print(f"[FAIL] {runtime}: {exc}")
+        fail(f"{runtime} status check failed")
+    print(f"[ OK ] {runtime}")
 
 
 def verify(manifest: dict) -> None:
@@ -1667,6 +1674,7 @@ def verify(manifest: dict) -> None:
     verify_content(manifest)
     validate_imported_state(manifest)
     validate_openmw_install(manifest)
+    validate_openmw_install(manifest, "openmw-vr")
     validate_quake_install(manifest)
     validate_rocknix_install(manifest)
     print("All game runtime, content, mutable-state, current-link, and Docker contracts verify")
@@ -1679,6 +1687,7 @@ def status(manifest: dict) -> None:
         ("content", lambda: verify_content(manifest)),
         ("mutable state", lambda: validate_imported_state(manifest)),
         ("OpenMW", lambda: validate_openmw_install(manifest)),
+        ("OpenMW VR", lambda: validate_openmw_install(manifest, "openmw-vr")),
         ("Quake3e", lambda: validate_quake_install(manifest)),
         ("ROCKNIX", lambda: validate_rocknix_install(manifest)),
     ]
@@ -1719,7 +1728,7 @@ def self_test(manifest: dict) -> None:
     }
     if manifest.get("nas") != expected_nas:
         fail("manifest NAS contract must use the direct /mnt/iceburg mount")
-    expected_runtimes = {"openmw", "quake3e", "rocknix"}
+    expected_runtimes = {"openmw", "openmw-vr", "quake3e", "rocknix"}
     if set(manifest.get("runtimes", {})) != expected_runtimes:
         fail(f"runtime set must be exactly {sorted(expected_runtimes)}")
     for runtime, spec in manifest["runtimes"].items():
@@ -1735,6 +1744,11 @@ def self_test(manifest: dict) -> None:
             "0.52.0-rc1-setup-system-1",
             "65a4900f4c963982ed938b8305249328ae646a9332edee70786db15d4bdf5235",
             "4ff261bf7c0d42a6cc06dd1ebc5d451802cff055",
+        ),
+        "openmw-vr": (
+            "0.51.0-vr-bd4138d6-setup-system-1",
+            "7dbdf6938f3e6b7207b6e1eb827b69bb15c0af1a3d78c9b22fc66eac9bb17133",
+            "bd4138d6317c60dd2a0b119c17e40bdc542b48c7",
         ),
         "quake3e": (
             "2025-10-14-setup-system-1",
@@ -1763,6 +1777,16 @@ def self_test(manifest: dict) -> None:
     ]
     if shlex.split(openmw["build_flags"]) != expected_openmw_flags:
         fail("OpenMW build flags must preserve the versioned configuration and resource layout")
+    vr = manifest["runtimes"]["openmw-vr"]
+    vr_prefix = f"/opt/games/openmw-vr/{vr['version']}"
+    vr_flags = [flag.replace(openmw_prefix, vr_prefix) for flag in expected_openmw_flags]
+    vr_flags.append("-DBUILD_OPENMW_VR=ON")
+    vr_flags.extend(f"-DBUILD_{tool}=OFF" for tool in (
+        "OPENMW", "LAUNCHER", "OPENCS", "WIZARD", "ESSIMPORTER", "BSATOOL",
+        "ESMTOOL", "NIFTEST", "NAVMESHTOOL", "BULLETOBJECTTOOL", "MWINIIMPORTER",
+    ))
+    if shlex.split(vr["build_flags"]) != vr_flags:
+        fail("OpenMW VR build flags differ")
     quake_runtime = manifest["runtimes"]["quake3e"]
     if quake_runtime["url"] != "https://github.com/ec-/Quake3e/archive/refs/tags/2025-10-14.tar.gz":
         fail("Quake3e approved source URL differs")
@@ -1914,6 +1938,10 @@ def self_test(manifest: dict) -> None:
         "build-openmw:",
         "status-openmw:",
         "verify-openmw:",
+        "build-openmw-vr:",
+        "build-openmw-vr-apply:",
+        "status-openmw-vr:",
+        "verify-openmw-vr:",
     )
     for target in required_openmw_targets:
         if target not in makefile:
@@ -1949,6 +1977,9 @@ def parser() -> argparse.ArgumentParser:
         "verify",
         "status-openmw",
         "verify-openmw",
+        "status-openmw-vr",
+        "verify-openmw-vr",
+        "build-openmw-vr",
         "status-quake3",
         "verify-quake3",
         "status-rocknix",
@@ -1986,6 +2017,9 @@ def main(argv: list[str] | None = None) -> int:
             "verify-rocknix": verify_rocknix,
             "import-state": import_state,
             "build-openmw": build_openmw,
+            "build-openmw-vr": lambda m: build_openmw(m, "openmw-vr"),
+            "status-openmw-vr": lambda m: status_openmw(m, "openmw-vr"),
+            "verify-openmw-vr": lambda m: verify_openmw(m, "openmw-vr"),
             "build-quake3": build_quake3,
             "build-rocknix": build_rocknix,
             "clean-rocknix-cache": clean_rocknix_cache,

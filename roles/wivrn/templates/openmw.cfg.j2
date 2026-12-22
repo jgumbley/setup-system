@@ -1,0 +1,16 @@
+resources="{{ wivrn_resources }}"
+data-local="{{ wivrn_state }}/native/data-local"
+encoding=win1252
+{% for path in wivrn_data %}
+data="{{ path }}"
+{% endfor %}
+{% for directory in wivrn_graphics.data_directories %}
+data="{{ wivrn_graphics.install_dir }}/{{ directory }}"
+{% endfor %}
+{% for archive in wivrn_archives %}
+fallback-archive={{ archive }}
+{% endfor %}
+{% for plugin in wivrn_content %}
+content={{ plugin }}
+{% endfor %}
+{{ wivrn_native_config.content | b64decode | split('\n') | select('match', '^fallback=') | join('\n') }}

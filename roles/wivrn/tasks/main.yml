@@ -38,3 +38,75 @@
     method: system
     remote: flathub
   become: yes
+
+- name: Configure the headless WiVRn host on Holly
+  when: ansible_facts['hostname'] == 'holly'
+  become: true
+  block:
+    - name: Resolve the WiVRn user session
+      ansible.builtin.getent:
+        database: passwd
+        key: system
+
+    - name: Create WiVRn and VR profile directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: system
+        group: system
+        mode: "0700"
+      loop: "{{ wivrn_config_dirs + [wivrn_state + '/vr', wivrn_config] }}"
+
+    - name: Read original engine settings from the native profile
+      ansible.builtin.slurp:
+        src: "{{ wivrn_state }}/native/config/openmw.cfg"
+      register: wivrn_native_config
+
+    - name: Install the VR profile
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "{{ wivrn_config }}/{{ item }}"
+        owner: system
+        group: system
+        mode: "0640"
+      loop:
+        - settings.cfg
+        - openmw.cfg
+
+    - name: Install the OpenMW VR launcher
+      ansible.builtin.template:
+        src: run-morrowind-openmw-vr.sh.j2
+        dest: /usr/local/bin/run-morrowind-openmw-vr.sh
+        owner: root
+        group: root
+        mode: "0755"
+        validate: /bin/bash -n %s
+
+    - name: Launch OpenMW VR when the headset connects
+      ansible.builtin.copy:
+        content: |
+          {"application": ["/usr/local/bin/run-morrowind-openmw-vr.sh"]}
+        dest: "{{ item }}/config.json"
+        owner: system
+        group: system
+        mode: "0600"
+      loop: "{{ wivrn_config_dirs }}"
+      register: wivrn_server_config
+
+    - name: Install the WiVRn system service
+      ansible.builtin.template:
+        src: wivrn-host.service.j2
+        dest: /etc/systemd/system/wivrn-host.service
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        wivrn_uid: "{{ ansible_facts.getent_passwd.system[1] }}"
+      register: wivrn_unit
+
+    - name: Enable and start the WiVRn host
+      ansible.builtin.systemd:
+        name: wivrn-host.service
+        enabled: true
+        daemon_reload: "{{ wivrn_unit.changed }}"
+        state: "{{ 'restarted' if wivrn_unit.changed or wivrn_server_config.changed else 'started' }}"

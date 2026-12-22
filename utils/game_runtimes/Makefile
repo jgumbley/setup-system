@@ -8,6 +8,7 @@ PANE := ../../pane.sh
 
 .PHONY: help check status verify \
 	status-openmw verify-openmw status-quake3 verify-quake3 status-rocknix verify-rocknix \
+	status-openmw-vr verify-openmw-vr build-openmw-vr build-openmw-vr-apply \
 	import-state import-state-apply \
 	build build-apply build-openmw build-openmw-apply \
 	build-quake3 build-quake3-apply build-rocknix build-rocknix-apply \
@@ -42,8 +43,11 @@ help:
 	@echo '  make backup-state'
 	@echo '  make restore-state SNAPSHOT=<UTC snapshot> COMPONENT=<morrowind|quake3|rocknix> CONFIRM_HOST=holly'
 
-check:
+.PHONY: test
+test:
 	@$(PYTHON) -B $(SCRIPT) --manifest $(MANIFEST) self-test
+
+check: test
 	@git diff --check -- .
 
 status:
@@ -81,6 +85,18 @@ build-openmw:
 
 build-openmw-apply:
 	@sudo $(PYTHON) -B $(SCRIPT) --manifest $(MANIFEST) build-openmw
+
+status-openmw-vr:
+	@$(PYTHON) -B $(SCRIPT) --manifest $(MANIFEST) $@
+
+verify-openmw-vr:
+	@$(PYTHON) -B $(SCRIPT) --manifest $(MANIFEST) $@
+
+build-openmw-vr:
+	@bash $(PANE) game-runtimes-build-openmw-vr $(MAKE) --no-print-directory -C '$(CURDIR)' build-openmw-vr-apply
+
+build-openmw-vr-apply:
+	@sudo $(PYTHON) -B $(SCRIPT) --manifest $(MANIFEST) build-openmw-vr
 
 build-quake3:
 	@bash $(PANE) game-runtimes-build-quake3 $(MAKE) --no-print-directory -C '$(CURDIR)' build-quake3-apply

@@ -1,0 +1,33 @@
+---
+wivrn_state: /var/lib/sunshine-host/games/morrowind
+wivrn_config: "{{ wivrn_state }}/vr/config"
+wivrn_runtime: /opt/games/openmw-vr/current
+wivrn_resources: "{{ wivrn_runtime }}/share/games/openmw/resources"
+wivrn_graphics: "{{ (lookup('file', playbook_dir + '/utils/game_runtimes/manifest.json') | from_json).openmw_graphics }}"
+wivrn_data:
+  - "{{ wivrn_resources }}/vfs"
+  - "{{ wivrn_resources }}/vfs-mw"
+  - /opt/games/morrowind/Data Files
+  - /opt/games/morrowind/lm_plugins/Julan
+  - /opt/games/morrowind/lm_plugins/Katisha/Data Files
+wivrn_archives:
+  - Morrowind.bsa
+  - Tribunal.bsa
+  - Bloodmoon.bsa
+wivrn_content:
+  - Morrowind.esm
+  - Tribunal.esm
+  - Bloodmoon.esm
+  - adamantiumarmor.esp
+  - AreaEffectArrows.esp
+  - bcsounds.esp
+  - EBQ_Artifact.esp
+  - entertainers.esp
+  - LeFemmArmor.esp
+  - master_index.esp
+  - Siege at Firemoth.esp
+  - KS_Julan_Ashlander Companion_2.0.esp
+  - KS_Katisha's_Fancy_Threads_1.0.esp
+wivrn_config_dirs:
+  - /home/system/.config/wivrn
+  - /home/system/.var/app/io.github.wivrn.wivrn/config/wivrn

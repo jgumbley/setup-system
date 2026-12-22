@@ -90,6 +90,27 @@
   become: true
   when: ansible_facts['hostname'] in ['holly', 'rocks']
 
+- name: Install OpenMW VR on Holly
+  become: true
+  when: ansible_facts['hostname'] == 'holly'
+  block:
+    - name: Create the immutable OpenMW VR runtime parent
+      ansible.builtin.file:
+        path: /opt/games/openmw-vr
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Build and select the pinned OpenMW VR runtime
+      ansible.builtin.command: make -C {{ openmw_game_runtimes_utility_dir | quote }} build-openmw-vr-apply
+      register: openmw_vr_build
+      changed_when: "'already installed and exact' not in openmw_vr_build.stdout"
+
+    - name: Verify the selected OpenMW VR runtime
+      ansible.builtin.command: make -C {{ openmw_game_runtimes_utility_dir | quote }} verify-openmw-vr
+      changed_when: false
+
 - name: Import original Morrowind engine settings without changing content order
   ansible.builtin.command:
     argv:

@@ -14,12 +14,32 @@ machine_utility_packages:
   "holly":
     - tshark
 
+  "legobrick":
+    - alsa-utils
+    - build-essential
+    - dbus-user-session
+    - libasound2-dev
+    - pkg-config
+    - rsync
+
   "rocks":
+    - alsa-utils
+    - ffmpeg
+    - libasound2-dev
+    - openssh-client
+    - rsync
     - bluez
     - elektroid
     - python3-dbus
     - python3-evdev
     - python3-gi
+    # Headless sfizz build and JACK access to the existing PipeWire session.
+    - pipewire-jack
+    - libjack-jackd2-dev
+    - build-essential
+    - cmake
+    - ninja-build
+    - pkg-config
 
   "hal":
     - adb
@@ -41,6 +61,7 @@ machine_configs:
     - openmw
     - steam
     - sunshine-host
+    - wivrn
     - comfyui
     - holly-btop
 

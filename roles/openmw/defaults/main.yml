@@ -126,6 +126,7 @@ openmw_source_build_packages:
   - libmygui-dev
   - libopenal-dev
   - libopenscenegraph-dev
+  - libopenxr-dev
   - libpng-dev
   - librecast-dev
   - libsdl2-dev

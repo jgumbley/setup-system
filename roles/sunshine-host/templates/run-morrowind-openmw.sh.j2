@@ -10,6 +10,9 @@ export ALSOFT_DRIVERS=pulse
 
 # shellcheck source=/dev/null
 source "{{ sunshine_host_install_dir }}/bin/game-session.sh"
+user_data="{{ sunshine_host_morrowind_user_data_dir }}"
+{{ lookup('file', playbook_dir + '/roles/openmw/files/stop-openmw.sh') }}
+
 game_session_begin "MORROWIND" "{{ sunshine_host_controller_preflight_enabled | bool | lower }}"
 game_session_require_runtime "{{ sunshine_host_openmw_dir }}" "{{ sunshine_host_openmw_binary }}" "MORROWIND"
 game_session_require_writable_dir "{{ sunshine_host_morrowind_config_dir }}" "MORROWIND"
@@ -54,7 +57,7 @@ esac
 cd "{{ sunshine_host_install_dir }}"
 exec "{{ sunshine_host_openmw_binary }}" \
   --config="{{ sunshine_host_morrowind_config_dir }}" \
-  --user-data="{{ sunshine_host_morrowind_user_data_dir }}" \
+  --user-data="$user_data" \
   --data-local="{{ sunshine_host_morrowind_data_local_dir }}" \
   --replace=data --replace=fallback-archive --replace=content \
   --data="{{ sunshine_host_openmw_dir }}/share/games/openmw/resources/vfs" \
