@@ -31,7 +31,7 @@
       "sha256": "7dbdf6938f3e6b7207b6e1eb827b69bb15c0af1a3d78c9b22fc66eac9bb17133",
       "archive": "openmw-vr-bd4138d6.tar.gz",
       "archive_root": "openmw-bd4138d6",
-      "build_flags": "-GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/games/openmw-vr/0.51.0-vr-bd4138d6-setup-system-1 -DCMAKE_INSTALL_DATADIR=share/games -DGLOBAL_CONFIG_PATH=/opt/games/openmw-vr/0.51.0-vr-bd4138d6-setup-system-1/etc/openmw -DGLOBAL_DATA_PATH=/opt/games/openmw-vr/0.51.0-vr-bd4138d6-setup-system-1/share/games/openmw -DBUILD_OPENMW_VR=ON -DBUILD_OPENMW=OFF -DBUILD_LAUNCHER=OFF -DBUILD_OPENCS=OFF -DBUILD_WIZARD=OFF -DBUILD_ESSIMPORTER=OFF -DBUILD_BSATOOL=OFF -DBUILD_ESMTOOL=OFF -DBUILD_NIFTEST=OFF -DBUILD_NAVMESHTOOL=OFF -DBUILD_BULLETOBJECTTOOL=OFF -DBUILD_MWINIIMPORTER=OFF"
+      "build_flags": "-GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/games/openmw-vr/0.51.0-vr-bd4138d6-setup-system-1 -DCMAKE_INSTALL_DATADIR=share/games -DGLOBAL_CONFIG_PATH=/opt/games/openmw-vr/0.51.0-vr-bd4138d6-setup-system-1/etc/openmw -DGLOBAL_DATA_PATH=/opt/games/openmw-vr/0.51.0-vr-bd4138d6-setup-system-1/share/games/openmw -DBUILD_OPENMW_VR=ON -DBUILD_OPENMW=OFF -DBUILD_LAUNCHER=OFF -DBUILD_OPENCS=OFF -DBUILD_WIZARD=OFF -DBUILD_ESSIMPORTER=OFF -DBUILD_BSATOOL=OFF -DBUILD_ESMTOOL=OFF -DBUILD_NIFTEST=OFF -DBUILD_NAVMESHTOOL=OFF -DBUILD_BULLETOBJECTTOOL=OFF -DBUILD_MWINIIMPORTER=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
     },
     "quake3e": {
       "version": "2025-10-14-setup-system-1",

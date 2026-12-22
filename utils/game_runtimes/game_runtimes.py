@@ -1785,6 +1785,7 @@ def self_test(manifest: dict) -> None:
         "OPENMW", "LAUNCHER", "OPENCS", "WIZARD", "ESSIMPORTER", "BSATOOL",
         "ESMTOOL", "NIFTEST", "NAVMESHTOOL", "BULLETOBJECTTOOL", "MWINIIMPORTER",
     ))
+    vr_flags.append("-DCMAKE_POLICY_VERSION_MINIMUM=3.5")
     if shlex.split(vr["build_flags"]) != vr_flags:
         fail("OpenMW VR build flags differ")
     quake_runtime = manifest["runtimes"]["quake3e"]
