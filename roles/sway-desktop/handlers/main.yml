@@ -4,7 +4,7 @@
   shell: |
     sock=$(ls -1 /run/user/$(id -u)/sway-ipc.*.sock 2>/dev/null | head -n1)
     if [ -n "$sock" ]; then
-      swaymsg -s "$sock" reload || true
+      swaymsg -s "$sock" reload
     else
       echo "No Sway socket found; skipping reload"
     fi

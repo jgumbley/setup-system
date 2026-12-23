@@ -10,7 +10,8 @@ if [[ ! -r "$runtime" ]]; then
   exit 1
 fi
 export XR_RUNTIME_JSON="$runtime"
-user_data="{{ wivrn_state }}/native/user-data"
+export DISPLAY=:0 SDL_VIDEODRIVER=x11
+user_data="{{ wivrn_state }}/vr/user-data"
 {{ lookup('file', playbook_dir + '/roles/openmw/files/stop-openmw.sh') }}
 
 exec "{{ wivrn_runtime }}/bin/openmw_vr" \

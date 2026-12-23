@@ -955,6 +955,7 @@ def validate_openmw_payload(root: Path, description: str, runtime: str) -> None:
         safe_directory(resources / name, f"{description} virtual filesystem {name}")
     if runtime == "openmw-vr":
         validate_elf(root / "bin" / "openmw_vr", "OpenMW VR binary")
+        validate_elf_dependencies(root / "bin" / "openmw_vr", "OpenMW VR binary")
         safe_regular_file(config / "openxrinteractionprofiles.xml", "OpenXR interaction profiles")
         return
     for name, binary_description in (
@@ -1020,6 +1021,9 @@ def build_openmw(manifest: dict, runtime: str = "openmw") -> None:
     run(["cmake", "--install", str(build_dir)], env=env)
     payload = destdir / final.relative_to("/")
     safe_directory(payload, "staged OpenMW install")
+    if runtime == "openmw-vr":
+        (payload / "bin").mkdir(exist_ok=True)
+        shutil.copy2(build_dir / "openmw_vr", payload / "bin" / "openmw_vr")
     validate_openmw_payload(payload, f"staged {runtime} install", runtime)
     write_kv_marker(payload / RUNTIME_MARKER, runtime_marker(spec, runtime))
     os.rename(payload, final)
@@ -1779,7 +1783,11 @@ def self_test(manifest: dict) -> None:
         fail("OpenMW build flags must preserve the versioned configuration and resource layout")
     vr = manifest["runtimes"]["openmw-vr"]
     vr_prefix = f"/opt/games/openmw-vr/{vr['version']}"
-    vr_flags = [flag.replace(openmw_prefix, vr_prefix) for flag in expected_openmw_flags]
+    vr_flags = [
+        flag.replace(openmw_prefix, vr_prefix).removesuffix("/openmw")
+        for flag in expected_openmw_flags
+    ]
+    vr_flags.append("-DCMAKE_SKIP_BUILD_RPATH=ON")
     vr_flags.append("-DBUILD_OPENMW_VR=ON")
     vr_flags.extend(f"-DBUILD_{tool}=OFF" for tool in (
         "OPENMW", "LAUNCHER", "OPENCS", "WIZARD", "ESSIMPORTER", "BSATOOL",

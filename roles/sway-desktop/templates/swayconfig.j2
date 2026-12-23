@@ -220,9 +220,13 @@ bindsym $mod+r mode "resize"
 # Screenshot
 bindsym $mod+Print exec grim -g "$(slurp)" ~/Pictures/screenshots/$(date +%Y-%m-%d_%H-%m-%s).png
 
-# Status Bar
-bar {
-    swaybar_command waybar
-}
+# Hold graphical-session.target for Waybar until Sway's shutdown event.
+exec_always systemctl --user import-environment DISPLAY WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP && \
+    sh -c 'if systemctl --user is-active --quiet sway-session.scope; then \
+        systemctl --user restart waybar.service; \
+    else \
+        exec systemd-run --user --scope --unit=sway-session --collect \
+            --property=BindsTo=graphical-session.target --property=Wants=waybar.service "$@"; \
+    fi' sh swaymsg -t subscribe '["shutdown"]'
 
 include /etc/sway/config.d/*

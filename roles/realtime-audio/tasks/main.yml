@@ -1,3 +1,29 @@
 ---
-# Intentionally empty. Real-time audio support will be developed here after
-# the base legobrick provisioning workflow has been commissioned successfully.
+- name: Grant the headless recorder ALSA audio and MIDI access
+  ansible.builtin.user:
+    name: system
+    groups: audio
+    append: true
+
+- name: Enable the system user manager at boot
+  ansible.builtin.command: loginctl enable-linger system
+  args:
+    creates: /var/lib/systemd/linger/system
+
+- name: Require the recording NAS before preparing storage
+  ansible.builtin.include_role:
+    name: nas-mount
+  vars:
+    nas_mount_required: true
+
+- name: Prepare the PhasorSyncRS session directory as the recorder
+  become_user: system
+  ansible.builtin.file:
+    path: /mnt/iceburg/wavs/legobricks
+    state: directory
+  register: phasorsyncrs_sessions
+
+- name: Verify the recorder can write sessions
+  become_user: system
+  ansible.builtin.command: test -w {{ phasorsyncrs_sessions.path }}
+  changed_when: false

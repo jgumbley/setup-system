@@ -172,6 +172,18 @@
       - ydotool
     state: present
 
+- name: Use implicit USB feedback for Digitakt playback on Rocks
+  when: current_hostname == 'rocks'
+  tags: digitakt
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/elektron-digitakt.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Use the Digitakt capture clock to keep USB playback at 48 kHz.
+      options snd_usb_audio quirk_flags=1935:102c:generic_implicit_fb
+
 - name: Configure Rocks screen locking
   when: current_hostname == 'rocks'
   tags: fingerprint

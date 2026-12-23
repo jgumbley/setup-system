@@ -94,6 +94,11 @@
   become: true
   when: ansible_facts['hostname'] == 'holly'
   block:
+    - name: Install XCB GLX headers for the OpenXR loader
+      ansible.builtin.apt:
+        name: libxcb-glx0-dev
+        state: present
+
     - name: Create the immutable OpenMW VR runtime parent
       ansible.builtin.file:
         path: /opt/games/openmw-vr

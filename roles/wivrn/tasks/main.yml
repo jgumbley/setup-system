@@ -55,7 +55,7 @@
         owner: system
         group: system
         mode: "0700"
-      loop: "{{ wivrn_config_dirs + [wivrn_state + '/vr', wivrn_config] }}"
+      loop: "{{ wivrn_config_dirs + [wivrn_state + '/vr', wivrn_config, wivrn_state + '/vr/user-data'] }}"
 
     - name: Read original engine settings from the native profile
       ansible.builtin.slurp:
